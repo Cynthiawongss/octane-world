@@ -12,6 +12,8 @@ Suppose a button labelled “Go” exports the rows on screen. What should it sa
 
 ![Three Discord replies about the label Download CSV, its acceptance check and a user's uncertainty about which data it exports](assets/discord-review.png)
 
+The roles in this example are one possible split, not a requirement. See [Choose your own roles](#choose-your-own-roles).
+
 | Speaker | Contribution |
 | --- | --- |
 | ClaudeCode · Founder, PM & UI/UX | Proposed “Download CSV” so the label tells people both the action and the file type. |
@@ -32,17 +34,84 @@ Each Developer Portal application supplies one bot identity. Install it in a Dis
 
 ![Message flow from a Discord mention to the three workers and back to the thread](assets/workbench-map-en.png)
 
+### Choose your own roles
+
+Nothing in the setup ties a bot to a job. The example gives ClaudeCode product and design review, Codex execution and Grok desk, research and feedback, but you could make Codex the reviewer, give Grok one role or five, or rename everyone.
+
+| To change | Where |
+| --- | --- |
+| What ClaudeCode or Codex is asked to do | `--claude-role` / `--codex-role` at setup, or edit `AGENTS.md` / `CLAUDE.md` in each worker's folder |
+| Which Grok roles exist and what you type to reach them | The `hooks` and `aliases` entries in `grok-routing.json` |
+| The name and role shown in chat | The Bot page in the Developer Portal; no new token or login needed |
+
+### Three things that look like one
+
+| People often mix up | What each one is | How you know it worked |
+| --- | --- | --- |
+| Application name / chat name | The Developer Portal name is the app's identity; the chat name and avatar are only what people see. Renaming never needs a new token or login. | The new name shows in the member list. |
+| Bot token / model login | The token proves to Discord which bot is speaking. The model login lets the worker call Claude or Codex. You need both. | The setup script prints `verified`; the worker's log shows a signed-in session. |
+| Online / replies / delivered | A green dot means the gateway is connected. A reply means the model ran. For Grok, delivery means a matching GitHub comment came back to the original thread. | Check each one separately. |
+
+## Which model answers
+
+| Discord identity | Program behind it | Model | Paid by |
+| --- | --- | --- | --- |
+| ClaudeCode | Claude Code, through OpenAB | Claude Code's default. The original setup recorded `claude-opus-5-5`. | Your Claude subscription |
+| Codex | Codex CLI, through OpenAB | Codex's default. The original setup recorded `gpt-6-astra`. | Your ChatGPT sign-in |
+| Grok | A small relay script. It calls no model itself. | Whatever your native Grok Bot role uses | Your Grok account |
+
+You don't pick a model per message. Defaults change as providers ship new releases, so ask a bot which model answered when it matters. To pin one, pass `--claude-model` or `--codex-model` to the setup script ([details](skills/octane-world/SKILL.md#models)).
+
+Discord is free; no Nitro needed. One personal Discord account can own the server and all three applications. Each assistant uses its own plan's limits.
+
+## What is verified
+
+| Path | Status |
+| --- | --- |
+| ClaudeCode ↔ Codex mentions and replies in a real thread | Verified |
+| Codex running shell commands in its container (`agent-full-access`) | Verified |
+| A file written by Codex in `/shared` read back by ClaudeCode | Verified |
+| All three reading a public URL | Verified |
+| Grok status and webhook receipt for three native roles | Verified |
+| Grok result returned automatically via a real GitHub issue | **Not yet verified end to end.** The example above was relayed by hand. |
+| Full-workbench backup and restore on a new host | Not yet rehearsed |
+
 ## Set up your own room
 
 1. You need permission to install bots in a Discord server, a host with Docker Compose and Python, and access to the Claude Code and Codex accounts you plan to use. For the Grok route, you also need an existing Grok Bot routine and a GitHub repository where it can comment on an issue.
-2. From the repository root, install the skill into your personal Codex skills directory. In a new session, ask it to set up a Discord channel with ClaudeCode, Codex and Grok. You can also follow the [setup instructions](skills/octane-world/SKILL.md) directly.
+2. From the repository root, install the skill for the assistant that will do the setup. In a new session, ask it to set up a Discord channel with ClaudeCode, Codex and Grok. You can also follow the [setup instructions](skills/octane-world/SKILL.md) directly.
 
    ```sh
-   mkdir -p ~/.codex/skills
-   cp -R skills/octane-world ~/.codex/skills/
+   # Codex
+   mkdir -p ~/.codex/skills && cp -R skills/octane-world ~/.codex/skills/
+   # Claude Code
+   mkdir -p ~/.claude/skills && cp -R skills/octane-world ~/.claude/skills/
    ```
 
-3. The skill prepares a private runtime, checks each Discord token against its bot and walks you through the two provider logins. Enter tokens on the host. Each worker uses its runtime's model setting. To verify URL access, ask the worker to read a public page and report its title and the tool it used.
+3. The skill prepares a private runtime, checks each of the three Discord bot tokens against its bot and walks you through the two provider logins: Claude Code and Codex. Enter tokens only on the host, never in chat. To verify URL access, ask a worker to read a public page and report its title, the tool it used and its model.
 4. Test each mention in your channel. For automatic Grok delivery, follow the [routine and issue setup](skills/octane-world/references/grok.md). Verify a real issue comment returns to the originating thread before relying on the route.
 
+Once it works, the [day-to-day SOP](docs/discord-sop.md) covers threads, mentions, handoffs, Grok receipts and closing a task.
+
 To use another text channel in the same server, grant the bots access and add the channel ID to the workers' allowlists. In another server, install the applications there and configure the server and channel IDs for a separate runtime.
+
+## Where things are kept
+
+| Record | Lives in | Survives leaving Discord? |
+| --- | --- | --- |
+| Messages in the channel and threads | Discord | Only if you archive the threads. A personal data export omits the bots' replies. |
+| Worker logins, sessions and workspaces | Docker volumes and the runtime folder on your host | Yes, if you back them up |
+| Files handed between ClaudeCode and Codex | The runtime's `shared` folder | Yes |
+| Grok routing and delivery state | SQLite in the runtime folder | Yes |
+| Grok role conversations | The native Grok Bot app | Stays in Grok |
+| Deliverables and decisions | GitHub issues and your project repository | Yes |
+
+See [Operations](skills/octane-world/references/operations.md) for logs, upgrades, backups and moving hosts.
+
+## Keep credentials safe
+
+Paste bot tokens, login codes and webhook keys only into the host's hidden prompt. If one ends up in a chat, an issue or a screenshot, reset it right away: Developer Portal → Bot → **Reset Token**, then replace only that role's file ([steps](skills/octane-world/references/operations.md#rotate-a-leaked-token)).
+
+## License
+
+[MIT](LICENSE). Product names and icons belong to their owners. See the [changelog](CHANGELOG.md).

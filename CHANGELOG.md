@@ -1,0 +1,21 @@
+# Changelog
+
+## 0.2.0 — unreleased
+
+- Codex now runs in OpenAB's recommended `agent-full-access` mode; `--codex-mode` selects another.
+- Optional `--claude-model` and `--codex-model` pins, and a Models section naming what answers behind each bot.
+- Claude login prefers `claude setup-token`; `credentials.py --claude-oauth` stores it with hidden input.
+- A `shared` folder mounted at `/shared` in both workers for handoff files.
+- Bot permissions add Add Reactions and Manage Messages; Server Members Intent is recommended.
+- Grok relay: checks for GitHub CLI 2.48+, validates hooks at start, expires jobs after `pending_hours`, and accepts Chinese role words.
+- New operations guide: logs, upgrades, backups, token rotation and boot-time relay templates.
+- READMEs: concept table, verification status, storage table, credential safety, Claude Code install path.
+- Roles are examples: `--claude-role` / `--codex-role`, and Grok role names, aliases and owner-only routes come from `grok-routing.json`.
+- Day-to-day Discord SOP in English and Chinese (`docs/`).
+- Setup asks to set Install Link to None and turn off Public Bot; the long-lived Claude token is checked before use.
+- Verified on a live room: Codex shell commands in `agent-full-access` mode and a `/shared` handoff from Codex to ClaudeCode.
+- MIT license.
+
+## 0.1.0 — 2026-11-28
+
+- First public release (`3957a29`): English skill, setup scripts, Grok relay, English and Chinese READMEs.

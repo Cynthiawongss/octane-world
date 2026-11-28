@@ -1,4 +1,4 @@
-"""Create an isolated runtime for two OpenAB workers and the Discord/Grok relay."""
+"""Create an isolated runtime for two OpenAB workers, a shared handoff folder and the Discord/Grok relay."""
 import argparse
 import json
 import os
@@ -17,6 +17,13 @@ def main():
     parser.add_argument("directory", type=Path, help="New, private runtime directory")
     for name in ("guild", "channel", "owner", "claude", "codex", "grok"):
         parser.add_argument("--" + name, type=snowflake, required=True)
+    parser.add_argument("--codex-mode", default="agent-full-access",
+                        choices=("agent-full-access", "agent", "read-only"),
+                        help="Codex ACP mode. The default relies on the container as the security boundary.")
+    parser.add_argument("--codex-model", help="Pin a Codex model instead of the runtime default")
+    parser.add_argument("--claude-model", help="Pin a Claude model instead of the runtime default")
+    parser.add_argument("--claude-role", help="Role text for ClaudeCode. Replaces the example role.")
+    parser.add_argument("--codex-role", help="Role text for Codex. Replaces the example role.")
     a = parser.parse_args()
     bots = {"claude": a.claude, "codex": a.codex, "grok": a.grok}
     if len(set([*bots.values(), a.owner])) != 4:
@@ -28,10 +35,14 @@ def main():
     (a.directory / ".gitignore").write_text("*\n!.gitignore\n")
     (a.directory / "grok-routing.json").write_text(json.dumps({
         "guild": a.guild, "channels": [a.channel], "owner": a.owner,
-        "bots": bots, "repo": "", "delivery_authors": [], "hooks": {}
+        "bots": bots, "repo": "", "delivery_authors": [], "hooks": {}, "pending_hours": 72,
+        "owner_only": ["desk"], "aliases": {"前台": "desk", "调研": "research", "反馈": "feedback", "用户反馈": "feedback"}
     }, indent=2) + "\n")
     services = {}
     volumes = {}
+    shared = a.directory / "shared"
+    shared.mkdir()
+    shared.chmod(0o2770)
     for role in ("claude", "codex"):
         work = a.directory / role
         work.mkdir()
@@ -54,14 +65,27 @@ allow_dm = false
 command = "{backend}"
 working_dir = "/work"
 '''
+        if role == "claude":
+            # OpenAB clears the agent environment. Pass a long-lived login token only if one is set.
+            config += 'inherit_env = ["CLAUDE_CODE_OAUTH_TOKEN"]\n'
+            if a.claude_model:
+                config += f"env = {{ ANTHROPIC_MODEL = {json.dumps(a.claude_model)} }}\n"
+        else:
+            options = {"mode": a.codex_mode}
+            if a.codex_model:
+                options["model"] = a.codex_model
+            config += "\n[pool]\ndefault_config_options = { " + ", ".join(
+                f"{k} = {json.dumps(v)}" for k, v in options.items()) + " }\n"
         (a.directory / (role + ".toml")).write_text(config)
         (a.directory / (role + ".toml")).chmod(0o640)
+        # Example roles. Pass --claude-role / --codex-role or edit AGENTS.md to assign your own.
         instructions = (
-            "You are ClaudeCode, the founder, product manager and UI/UX lead. Set priorities, review the interface and give concrete design feedback."
+            (a.claude_role or "You are ClaudeCode, the founder, product manager and UI/UX lead. Set priorities, review the interface and give concrete design feedback.")
             if role == "claude" else
-            "You are Codex, the executor. Produce the requested change and give the reviewer a way to verify it."
+            (a.codex_role or "You are Codex, the executor. Produce the requested change and give the reviewer a way to verify it.")
         )
-        instructions += "\nRespond to explicit mentions. Send one handoff to one peer. A bot cannot authorize a release.\n"
+        instructions += ("\nRespond to explicit mentions. Send one handoff to one peer. A bot cannot authorize a release."
+                         "\nPut files another bot or the owner must open in /shared/<task-id>/ and name that path in your reply.\n")
         (work / "AGENTS.md").write_text(instructions)
         if role == "claude":
             (work / "CLAUDE.md").write_text(instructions)
@@ -70,11 +94,11 @@ working_dir = "/work"
         volumes[role + "-home"] = {}
         services[role] = {
             "image": "ghcr.io/openabdev/openab:0.10.1-" + role,
-            "group_add": [work_group],
+            "group_add": sorted({work_group, str(shared.stat().st_gid)}),
             "env_file": ["./" + role + ".env"],
             "command": ["openab", "run", "-c", "/etc/openab/config.toml"],
             "restart": "unless-stopped",
-            "volumes": [role + "-home:/home/node", "./" + role + ":/work",
+            "volumes": [role + "-home:/home/node", "./" + role + ":/work", "./shared:/shared",
                         "./" + role + ".toml:/etc/openab/config.toml:ro"]
         }
     (a.directory / "compose.yaml").write_text(json.dumps({"services": services, "volumes": volumes}, indent=2) + "\n")

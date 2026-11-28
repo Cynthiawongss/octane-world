@@ -6,19 +6,39 @@ from pathlib import Path
 import re
 import sqlite3
 import subprocess
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 import discord
 
-ROLE_PATTERN = re.compile(r"(desk|research|feedback)\s+#([1-9]\d{0,9})\s+(.{1,1200})", re.S | re.I)
+# Role names come from the keys of "hooks" in grok-routing.json, plus optional "aliases".
+ROLE_NAME = re.compile(r"[a-z][a-z0-9-]{0,23}")
+REQUEST = re.compile(r"(\S+?)\s*#([1-9]\d{0,9})\s+(.{1,1200})", re.S)
+STATUS_WORDS = {"status", "状态"}
+MIN_GH = (2, 48)  # gh api --slurp
+
+
+def check_hook(hook):
+    url = urllib.parse.urlsplit(hook["url"])
+    if url.scheme != "https" or not url.hostname or url.username or url.password or not hook.get("key"):
+        raise ValueError("Use the HTTPS endpoint and key copied from the routine.")
+    return url
+
+
+def check_gh():
+    try:
+        out = subprocess.check_output(["gh", "--version"], text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        raise SystemExit("Install the GitHub CLI and run `gh auth login` on this host.") from None
+    found = re.search(r"(\d+)\.(\d+)", out)
+    if not found or tuple(map(int, found.groups())) < MIN_GH:
+        raise SystemExit("Update the GitHub CLI to 2.48 or newer.")
 
 
 def post_hook(hook, payload):
-    url = urllib.parse.urlsplit(hook["url"])
-    if url.scheme != "https" or not url.hostname or url.username or url.password:
-        raise ValueError("Use the HTTPS endpoint copied from the routine.")
+    url = check_hook(hook)
     # A redirect must never forward the bearer key to another host.
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *args):
@@ -44,6 +64,13 @@ class Relay(discord.Client):
         self.cfg = cfg
         self.db = sqlite3.connect(root / "grok-jobs.sqlite3")
         self.db.execute("CREATE TABLE IF NOT EXISTS jobs (key TEXT PRIMARY KEY, issue INTEGER, channel TEXT, state TEXT)")
+        if "created" not in {row[1] for row in self.db.execute("PRAGMA table_info(jobs)")}:
+            with self.db:
+                self.db.execute("ALTER TABLE jobs ADD COLUMN created INTEGER")
+                self.db.execute("UPDATE jobs SET created=? WHERE created IS NULL", (int(time.time()),))
+        self.pending_seconds = int(float(cfg.get("pending_hours", 72)) * 3600)
+        self.aliases = {k.casefold(): v for k, v in cfg.get("aliases", {}).items()}
+        self.owner_only = set(cfg.get("owner_only", ["desk"]))
         self.worker = None
 
     async def on_ready(self):
@@ -63,19 +90,20 @@ class Relay(discord.Client):
         if str(msg.author.id) not in (cfg["owner"], cfg["bots"]["claude"], cfg["bots"]["codex"]):
             return
         body = re.sub(rf"<@!?{self.user.id}>", "", msg.content).strip()
-        if body.lower() == "status":
+        if body.lower() in STATUS_WORDS:
             await msg.reply("Configured routes: " + (", ".join(sorted(cfg["hooks"])) or "none"), mention_author=False)
             return
-        match = ROLE_PATTERN.fullmatch(body)
-        if not match:
-            await msg.reply("Use @Grok research #123 your question, or @Grok status.", mention_author=False)
+        match = REQUEST.fullmatch(body)
+        role = match and self.aliases.get(match[1].casefold(), match[1].lower())
+        if not match or role not in cfg["hooks"]:
+            names = ", ".join(sorted(cfg["hooks"])) or "none configured"
+            await msg.reply(f"Use @Grok <role> #123 your question. Roles: {names}. Or @Grok status.", mention_author=False)
             return
-        role, issue, task = match.groups()
-        role = role.lower()
-        if role == "desk" and str(msg.author.id) != cfg["owner"]:
-            await msg.reply("The desk route accepts requests from the owner.", mention_author=False)
+        _, issue, task = match.groups()
+        if role in self.owner_only and str(msg.author.id) != cfg["owner"]:
+            await msg.reply(f"The {role} route accepts requests from the owner.", mention_author=False)
             return
-        if role not in cfg["hooks"] or not cfg["delivery_authors"]:
+        if not cfg["delivery_authors"]:
             await msg.reply("Configure the role webhook and its authorized delivery author first.", mention_author=False)
             return
         key = f"OW-{msg.id}"
@@ -87,7 +115,8 @@ class Relay(discord.Client):
             await msg.reply("I could not verify that issue in the configured repository.", mention_author=False)
             return
         with self.db:
-            row = self.db.execute("INSERT OR IGNORE INTO jobs VALUES (?, ?, ?, 'pending')", (key, int(issue), room))
+            row = self.db.execute("INSERT OR IGNORE INTO jobs (key, issue, channel, state, created) VALUES (?, ?, ?, 'pending', ?)",
+                                  (key, int(issue), room, int(time.time())))
         if row.rowcount == 0:
             return
         payload = {"task_id": key, "issue": issue_data["html_url"], "task": task,
@@ -103,9 +132,16 @@ class Relay(discord.Client):
     async def collect(self):
         authors = {login.casefold() for login in self.cfg["delivery_authors"]}
         while not self.is_closed():
-            jobs = self.db.execute("SELECT key,issue,channel FROM jobs WHERE state='pending'").fetchall()
-            for key, issue, channel in jobs:
+            jobs = self.db.execute("SELECT key,issue,channel,created FROM jobs WHERE state='pending'").fetchall()
+            for key, issue, channel, created in jobs:
                 try:
+                    if time.time() - (created or 0) > self.pending_seconds:
+                        room = self.get_channel(int(channel)) or await self.fetch_channel(int(channel))
+                        await room.send(f"{key} expired without a matching delivery comment on issue #{issue}. "
+                                        "Check the native run, then send a new request if needed.")
+                        with self.db:
+                            self.db.execute("UPDATE jobs SET state='expired' WHERE key=?", (key,))
+                        continue
                     pages = await asyncio.to_thread(gh, self.cfg["repo"], f"/issues/{issue}/comments?per_page=100", True)
                     for comment in (c for page in pages for c in page):
                         lines = (comment.get("body") or "").strip().splitlines()
@@ -128,6 +164,15 @@ def main():
     cfg = json.loads((root / "grok-routing.json").read_text())
     if cfg["hooks"] and not re.fullmatch(r"[\w.-]+/[\w.-]+", cfg["repo"]):
         parser.error("Set repo to owner/repository before enabling hooks.")
+    for role, hook in cfg["hooks"].items():
+        if not ROLE_NAME.fullmatch(role):
+            parser.error(f"Rename hook {role!r}: use lowercase letters, digits or hyphens.")
+        try:
+            check_hook(hook)
+        except (ValueError, KeyError, TypeError):
+            parser.error(f"Fix the {role} hook: it needs an https url and a key.")
+    if cfg["hooks"]:
+        check_gh()
     token = (root / "grok.env").read_text().strip().split("=", 1)[1]
     Relay(cfg, root).run(token, log_handler=None)
 

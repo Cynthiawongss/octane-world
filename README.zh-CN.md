@@ -8,7 +8,7 @@
 
 ## 配置成功时，能看到什么？
 
-本机配置程序逐个核对了 Bot 身份，并检查它们能看到指定频道。下面摘取的是当时两次配置的结果行。ClaudeCode 负责产品与 UI/UX，Codex 负责执行，Grok 负责前台、调研与用户反馈。
+本机配置程序逐个核对了 Bot 身份，并检查它们能看到指定频道。下面摘取的是当时两次配置的结果行。这里的分工只是作者的一种设定：ClaudeCode 负责产品与 UI/UX，Codex 负责执行，Grok 负责前台、调研与用户反馈。你可以按自己的需要重新分配，见[自定义角色](#自定义角色)。
 
 ![本机终端里的三项中文配置结果，已隐去旧昵称和频道名](assets/setup-zh.png)
 
@@ -30,17 +30,84 @@ Developer Portal 里的每个应用对应一个 Bot 身份。把它安装到 Dis
 
 ![从左到右查看三种 Bot 身份、各自的服务，以及消息如何回到 Discord](assets/workbench-map-zh.png)
 
+### 自定义角色
+
+搭建程序不会把某个 Bot 绑死在某个岗位上。示例里 ClaudeCode 管产品和设计评审、Codex 执行、Grok 做前台调研和反馈；你也可以让 Codex 当评审、只给 Grok 一个角色或五个角色，或者全部改名。
+
+| 想改什么 | 在哪里改 |
+| --- | --- |
+| ClaudeCode 或 Codex 收到任务后按什么职责处理 | 搭建时加 `--claude-role` / `--codex-role`，或之后编辑各自目录里的 `AGENTS.md` / `CLAUDE.md` |
+| Grok 有哪些角色、@Grok 后面写什么词 | `grok-routing.json` 里的 `hooks` 和 `aliases` |
+| 群里显示的名字和职能 | Developer Portal 的 Bot 页面；不用重新输入 Token 或登录 |
+
+### 三组容易混淆的概念
+
+| 容易混在一起的 | 分别是什么 | 怎样算成功 |
+| --- | --- | --- |
+| 应用名／群内显示名 | Developer Portal 里的应用名是身份本身；群里的昵称和头像只决定别人看到什么。改名不需要重新输入 Token，也不用重新登录模型。 | 成员列表里出现新名字。 |
+| Bot Token／模型登录 | Token 向 Discord 证明“这条消息是哪个 Bot 发的”；模型登录让程序能调用 Claude 或 Codex。两者缺一不可。 | 配置脚本打印 `verified`；容器日志里显示已登录。 |
+| 在线／能回复／已交付 | 绿点只说明网关连上了；有回复说明模型跑起来了；对 Grok 来说，已交付指匹配的 GitHub 评论回到了最初的讨论串。 | 三项分别验证。 |
+
+## 背后是哪个模型
+
+| Discord 身份 | 背后的程序 | 模型 | 用谁的账号 |
+| --- | --- | --- | --- |
+| ClaudeCode | Claude Code，经 OpenAB 调用 | Claude Code 默认模型。最初搭建时记录到的是 `claude-opus-5-5` | 你的 Claude 订阅 |
+| Codex | Codex CLI，经 OpenAB 调用 | Codex 默认模型。最初搭建时记录到的是 `gpt-6-astra` | 你的 ChatGPT 登录 |
+| Grok | 一个转发脚本，**本身不调用任何模型** | 由 Grok App 里的原生角色决定 | 你的 Grok 账号 |
+
+平时直接 @，不用每次选模型。默认模型会随供应商更新而变化；在意时请 Bot 报一下这次用的模型。想固定某个模型，在配置脚本里加 `--claude-model` 或 `--codex-model`（[说明](skills/octane-world/SKILL.md#models)）。
+
+Discord 免费，不需要 Nitro。一个个人 Discord 账号就能管理服务器和三个应用；三个助手各用自己订阅的额度。
+
+## 目前验证到哪一步
+
+| 环节 | 状态 |
+| --- | --- |
+| ClaudeCode 与 Codex 在真实讨论串里互相 @ 并回复 | 已验证 |
+| Codex 在容器里执行命令（`agent-full-access` 模式） | 已验证 |
+| Codex 写进 `/shared` 的文件被 ClaudeCode 读出 | 已验证 |
+| 三方读取公开网页 | 已验证 |
+| Grok 状态回复，以及三个原生角色的 webhook 接收 | 已验证 |
+| Grok 结果经真实 GitHub 议题自动回到讨论串 | **尚未完整跑通**。上面的英文示例是人工转发的 |
+| 整套工作台换机备份与恢复 | 尚未演练 |
+
 ## 搭建自己的工作台
 
 1. 准备一个允许你安装 Bot 的 Discord 服务器、一台装有 Docker Compose 和 Python 的主机，以及要用于 Claude Code 和 Codex 的账号。若要开通 Grok 路线，还需要已有的 Grok Bot 例程，以及允许该例程在议题下发表评论的 GitHub 仓库。
-2. 在仓库根目录运行下面两行，把 skill 安装到自己的 Codex 技能目录。在新会话里请它帮你搭建 ClaudeCode、Codex 和 Grok 共用的 Discord 频道。也可以直接按[搭建步骤](skills/octane-world/SKILL.md)操作。
+2. 在仓库根目录运行下面对应的一行，把 skill 安装给负责搭建的助手。在新会话里请它帮你搭建 ClaudeCode、Codex 和 Grok 共用的 Discord 频道。也可以直接按[搭建步骤](skills/octane-world/SKILL.md)操作。
 
    ```sh
-   mkdir -p ~/.codex/skills
-   cp -R skills/octane-world ~/.codex/skills/
+   # Codex
+   mkdir -p ~/.codex/skills && cp -R skills/octane-world ~/.codex/skills/
+   # Claude Code
+   mkdir -p ~/.claude/skills && cp -R skills/octane-world ~/.claude/skills/
    ```
 
-3. 按提示在主机上输入三个 Bot 的 Token，校验身份，再分别登录 Claude Code 和 Codex。它们各自使用所在运行环境的模型设置。想确认某个 Bot 能否访问外部链接，可以请它打开一个公开网页，报出标题和实际用到的工具。
-4. 在频道里逐个 @ 测试。需要 Grok 自动回传时，按[例程与议题配置说明](skills/octane-world/references/grok.md)操作，用一个真实测试议题确认回复能回到发起请求的讨论串。
+3. 按提示在主机上输入三个 Bot 的 Token，校验身份，再分别登录 Claude Code 和 Codex 这两个供应商账号。Token 只在主机终端输入，不要贴进聊天。想确认某个 Bot 能否访问外部链接，可以请它打开一个公开网页，报出标题、实际用到的工具和模型。
+4. 在频道里逐个 @ 测试。需要 Grok 自动回传时，按[例程与议题配置说明](skills/octane-world/references/grok.md)操作，用一个真实测试议题确认回复能回到发起请求的讨论串。派活格式是 `@Grok <角色> #123 问题`，角色词就是你在 `hooks` 里配置的名字；示例配置里 `前台`、`调研`、`反馈` 也能用，`状态` 等同于 `status`。
+
+搭好之后，日常怎么开讨论串、怎么 @、怎么看交接和 Grok 回执、怎么收尾，见[Discord 使用 SOP](docs/discord-sop.zh-CN.md)。
 
 同一服务器里再开一个文字频道，只需给 Bot 相应权限，并把频道 ID 加入服务的允许列表。换到另一台 Discord 服务器时，将应用安装到那里，再为那台服务器及其频道单独配置运行环境。
+
+## 记录存在哪里
+
+| 记录 | 存放位置 | 离开 Discord 后还在吗 |
+| --- | --- | --- |
+| 频道和讨论串里的消息 | Discord | 需要自己归档。个人数据包不含 Bot 的回复 |
+| Worker 的登录、会话和工作区 | 主机上的 Docker 卷和运行目录 | 备份后就在 |
+| ClaudeCode 与 Codex 互相交接的文件 | 运行目录里的 `shared` 文件夹 | 在 |
+| Grok 的路由和交付状态 | 运行目录里的 SQLite | 在 |
+| Grok 各角色的对话 | Grok Bot App | 留在 Grok |
+| 交付物和决定 | GitHub 议题与项目仓库 | 在 |
+
+查看日志、升级、备份和换机，见[运维说明](skills/octane-world/references/operations.md)（英文）。
+
+## 凭据安全
+
+Bot Token、登录码和 webhook 密钥只粘贴到主机的隐藏输入里。万一出现在聊天、议题或截图里，立刻重设：Developer Portal → Bot → **Reset Token**，再只替换那一个角色的文件（[步骤](skills/octane-world/references/operations.md#rotate-a-leaked-token)）。
+
+## 许可证
+
+[MIT](LICENSE)。各产品名称和图标归各自所有者。更新记录见 [CHANGELOG](CHANGELOG.md)。
