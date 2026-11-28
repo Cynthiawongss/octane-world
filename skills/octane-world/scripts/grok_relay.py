@@ -1,0 +1,136 @@
+"""Run the Discord-to-Grok webhook and GitHub delivery loop in a private runtime."""
+import argparse
+import asyncio
+import json
+from pathlib import Path
+import re
+import sqlite3
+import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import discord
+
+ROLE_PATTERN = re.compile(r"(desk|research|feedback)\s+#([1-9]\d{0,9})\s+(.{1,1200})", re.S | re.I)
+
+
+def post_hook(hook, payload):
+    url = urllib.parse.urlsplit(hook["url"])
+    if url.scheme != "https" or not url.hostname or url.username or url.password:
+        raise ValueError("Use the HTTPS endpoint copied from the routine.")
+    # A redirect must never forward the bearer key to another host.
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args):
+            return None
+    req = urllib.request.Request(url.geturl(), data=json.dumps(payload).encode(), headers={
+        "Authorization": "Bearer " + hook["key"], "Content-Type": "application/json"})
+    with urllib.request.build_opener(NoRedirect()).open(req, timeout=25) as res:
+        if res.status != 200:
+            raise ValueError("Grok did not confirm acceptance.")
+
+
+def gh(repo, path, paginate=False):
+    args = ["gh", "api", "repos/" + repo + path]
+    if paginate:
+        args.extend(["--paginate", "--slurp"])
+    raw = subprocess.check_output(args, stderr=subprocess.DEVNULL, timeout=60)
+    return json.loads(raw)
+
+
+class Relay(discord.Client):
+    def __init__(self, cfg, root):
+        super().__init__(intents=discord.Intents.default(), allowed_mentions=discord.AllowedMentions.none())
+        self.cfg = cfg
+        self.db = sqlite3.connect(root / "grok-jobs.sqlite3")
+        self.db.execute("CREATE TABLE IF NOT EXISTS jobs (key TEXT PRIMARY KEY, issue INTEGER, channel TEXT, state TEXT)")
+        self.worker = None
+
+    async def on_ready(self):
+        if str(self.user.id) != self.cfg["bots"]["grok"]:
+            await self.close()
+            raise ValueError("Grok token belongs to a different bot.")
+        if self.worker is None or self.worker.done():
+            self.worker = asyncio.create_task(self.collect())
+
+    async def on_message(self, msg):
+        cfg = self.cfg
+        if not msg.guild or str(msg.guild.id) != cfg["guild"] or self.user not in msg.mentions:
+            return
+        room = str(msg.channel.id)
+        if room not in cfg["channels"] and str(getattr(msg.channel, "parent_id", "")) not in cfg["channels"]:
+            return
+        if str(msg.author.id) not in (cfg["owner"], cfg["bots"]["claude"], cfg["bots"]["codex"]):
+            return
+        body = re.sub(rf"<@!?{self.user.id}>", "", msg.content).strip()
+        if body.lower() == "status":
+            await msg.reply("Configured routes: " + (", ".join(sorted(cfg["hooks"])) or "none"), mention_author=False)
+            return
+        match = ROLE_PATTERN.fullmatch(body)
+        if not match:
+            await msg.reply("Use @Grok research #123 your question, or @Grok status.", mention_author=False)
+            return
+        role, issue, task = match.groups()
+        role = role.lower()
+        if role == "desk" and str(msg.author.id) != cfg["owner"]:
+            await msg.reply("The desk route accepts requests from the owner.", mention_author=False)
+            return
+        if role not in cfg["hooks"] or not cfg["delivery_authors"]:
+            await msg.reply("Configure the role webhook and its authorized delivery author first.", mention_author=False)
+            return
+        key = f"OW-{msg.id}"
+        try:
+            issue_data = await asyncio.to_thread(gh, cfg["repo"], "/issues/" + issue)
+            if "pull_request" in issue_data:
+                raise ValueError("Use an issue.")
+        except (ValueError, OSError, subprocess.SubprocessError):
+            await msg.reply("I could not verify that issue in the configured repository.", mention_author=False)
+            return
+        with self.db:
+            row = self.db.execute("INSERT OR IGNORE INTO jobs VALUES (?, ?, ?, 'pending')", (key, int(issue), room))
+        if row.rowcount == 0:
+            return
+        payload = {"task_id": key, "issue": issue_data["html_url"], "task": task,
+                   "role": role, "reply_prefix": "Delivery " + key}
+        try:
+            await asyncio.to_thread(post_hook, cfg["hooks"][role], payload)
+        except (OSError, ValueError, KeyError):
+            # A network timeout can follow successful acceptance. Keep watching for its result.
+            await msg.reply(f"Acceptance unconfirmed for {key}. Check the routine run before retrying.", mention_author=False)
+            return
+        await msg.reply(f"Grok accepted {key} for issue #{issue}.", mention_author=False)
+
+    async def collect(self):
+        authors = {login.casefold() for login in self.cfg["delivery_authors"]}
+        while not self.is_closed():
+            jobs = self.db.execute("SELECT key,issue,channel FROM jobs WHERE state='pending'").fetchall()
+            for key, issue, channel in jobs:
+                try:
+                    pages = await asyncio.to_thread(gh, self.cfg["repo"], f"/issues/{issue}/comments?per_page=100", True)
+                    for comment in (c for page in pages for c in page):
+                        lines = (comment.get("body") or "").strip().splitlines()
+                        if not lines or lines[0] != "Delivery " + key or comment["user"]["login"].casefold() not in authors:
+                            continue
+                        room = self.get_channel(int(channel)) or await self.fetch_channel(int(channel))
+                        await room.send(f"Delivery {key}\n" + "\n".join(lines[1:])[:1500] + "\n" + comment["html_url"], suppress_embeds=True)
+                        with self.db:
+                            self.db.execute("UPDATE jobs SET state='done' WHERE key=?", (key,))
+                        break
+                except (ValueError, OSError, subprocess.SubprocessError, discord.DiscordException):
+                    print("Delivery check deferred for", key, flush=True)
+            await asyncio.sleep(30)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    root = parser.parse_args().directory
+    cfg = json.loads((root / "grok-routing.json").read_text())
+    if cfg["hooks"] and not re.fullmatch(r"[\w.-]+/[\w.-]+", cfg["repo"]):
+        parser.error("Set repo to owner/repository before enabling hooks.")
+    token = (root / "grok.env").read_text().strip().split("=", 1)[1]
+    Relay(cfg, root).run(token, log_handler=None)
+
+
+if __name__ == "__main__":
+    main()

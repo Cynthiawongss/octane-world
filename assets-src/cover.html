@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- From the repository root, render with Chromium:
+chromium --headless --hide-scrollbars --force-device-scale-factor=2 --window-size=1920,1080 --virtual-time-budget=2000 --screenshot=cover-preview.png "file://$PWD/assets-src/cover.html"
+-->
+<head>
+<meta charset="utf-8">
+<title>Octane World — Neo-Brutalism</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; }
+  body { font-family: "Arial Black", "Helvetica Neue", Arial, sans-serif; color: #111; }
+  .stage {
+    position: relative; width: 1920px; height: 1080px; overflow: hidden;
+    background: #FFF3DC;
+    background-image: radial-gradient(#11111122 2.2px, transparent 2.6px);
+    background-size: 36px 36px;
+  }
+  .ico { display: block; fill: currentColor; }
+
+  /* top pills */
+  .top { position: absolute; left: 96px; top: 84px; display: flex; gap: 18px; }
+  .pill {
+    font-size: 22px; letter-spacing: .06em; padding: 12px 22px 11px;
+    border: 4px solid #111; border-radius: 999px; background: #fff;
+    box-shadow: 5px 5px 0 #111;
+  }
+  .pill.alt { background: #3DDC97; }
+
+  h1 {
+    position: absolute; left: 90px; top: 178px;
+    font-size: 158px; line-height: .95; letter-spacing: -.045em;
+  }
+  h1 .hl {
+    color: #FF5C8A; -webkit-text-stroke: 5px #111; paint-order: stroke fill;
+    text-shadow: 10px 10px 0 #111;
+  }
+  .slogan {
+    position: absolute; left: 92px; top: 520px; background: #111; color: #FFD23F;
+    font-size: 50px; letter-spacing: -.01em; padding: 12px 24px 10px; border-radius: 14px;
+    transform: rotate(-1.6deg); box-shadow: 8px 8px 0 #5865F2; white-space: nowrap;
+  }
+  .sub {
+    position: absolute; left: 96px; top: 668px; width: 640px;
+    font-family: "Helvetica Neue", Arial, sans-serif; font-weight: 700;
+    font-size: 36px; line-height: 1.25;
+  }
+  .sub b { background: #FFD23F; padding: 0 10px; border: 3px solid #111; display: inline-block; transform: rotate(-1.5deg); }
+
+  /* card grid */
+  .grid {
+    position: absolute; left: 900px; top: 96px;
+    display: grid; grid-template-columns: 430px 430px; gap: 56px 60px;
+  }
+  .card {
+    position: relative; height: 372px; padding: 34px 34px 30px;
+    border: 6px solid #111; border-radius: 30px; box-shadow: 14px 14px 0 #111;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .card:nth-child(1) { background: #5865F2; color: #fff; transform: rotate(-2.4deg); }
+  .card:nth-child(2) { background: #FF8A5B; transform: rotate(1.8deg) translateY(14px); }
+  .card:nth-child(3) { background: #7CC6FE; transform: rotate(1.4deg); }
+  .card:nth-child(4) { background: #FFD23F; transform: rotate(-1.9deg) translateY(12px); }
+  .tile {
+    width: 156px; height: 156px; background: #fff; border: 5px solid #111; border-radius: 34px;
+    box-shadow: 7px 7px 0 #111; display: grid; place-items: center;
+  }
+  .tile .ico { width: 96px; height: 96px; }
+  .num {
+    position: absolute; right: 30px; top: 26px; font-size: 30px;
+    color: #111; background: #fff; border: 4px solid #111; border-radius: 999px;
+    width: 64px; height: 64px; display: grid; place-items: center;
+  }
+  .name { font-size: 60px; letter-spacing: -.035em; line-height: 1; }
+  .tag {
+    display: inline-block; margin-top: 12px; color: #111;
+    font-family: "Helvetica Neue", Arial, sans-serif; font-weight: 700;
+    font-size: 22px; letter-spacing: .08em; padding: 6px 14px;
+    background: #fff; border: 3px solid #111; border-radius: 8px;
+  }
+
+  /* sticker */
+  .burst { position: absolute; left: 640px; top: 664px; width: 216px; height: 216px; transform: rotate(12deg); }
+  .burst svg { width: 100%; height: 100%; overflow: visible; }
+  .burst span {
+    position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+    font-size: 35px; line-height: .95; letter-spacing: -.02em;
+  }
+
+  .plus { position: absolute; font-size: 70px; line-height: 1; }
+  .arrow { position: absolute; left: 700px; top: 250px; width: 190px; }
+
+  /* marquee */
+  .marquee {
+    position: absolute; left: -40px; right: -40px; bottom: 34px; height: 88px;
+    background: #111; color: #FFD23F; transform: rotate(-1.2deg);
+    display: flex; align-items: center; gap: 34px; padding-left: 60px;
+    font-size: 36px; letter-spacing: .03em; white-space: nowrap;
+    border-top: 5px solid #111; border-bottom: 5px solid #111;
+  }
+  .marquee .ico { width: 44px; height: 44px; color: #fff; flex: none; }
+  .marquee i { font-style: normal; color: #FF5C8A; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs><symbol id="i-discord" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></symbol><symbol id="i-claude" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z"/></symbol><symbol id="i-codex" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z"/></symbol><symbol id="i-grok" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"/></symbol></defs></svg>
+<div class="stage">
+  <div class="top">
+    <span class="pill">✦ AI WORKBENCH</span>
+    <span class="pill alt">VOL. 01 — 2026</span>
+  </div>
+
+  <h1>OCTANE<br><span class="hl">WORLD.</span></h1>
+  <div class="slogan">CHAT. CODE. SHIP.</div>
+  <p class="sub">Four tools. One workbench.<br><b>Zero excuses.</b></p>
+
+
+  <div class="burst">
+    <svg viewBox="-125 -125 250 250"><polygon id="star" fill="#3DDC97" stroke="#111" stroke-width="6" stroke-linejoin="round"/></svg>
+    <span>4<br>IN 1</span>
+  </div>
+
+  <div class="plus" style="left:850px; top:880px; color:#5865F2;">✚</div>
+  <div class="plus" style="left:1846px; top:500px; font-size:54px; color:#FF5C8A;">✚</div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="num">01</div>
+      <div class="tile" style="color:#5865F2"><svg class="ico"><use href="#i-discord"/></svg></div>
+      <div><div class="name">Discord</div><div class="tag">HANG OUT</div></div>
+    </div>
+    <div class="card">
+      <div class="num">02</div>
+      <div class="tile" style="color:#D97757"><svg class="ico"><use href="#i-claude"/></svg></div>
+      <div><div class="name">Claude</div><div class="tag">THINK IT THROUGH</div></div>
+    </div>
+    <div class="card">
+      <div class="num">03</div>
+      <div class="tile" style="color:#111"><svg class="ico"><use href="#i-codex"/></svg></div>
+      <div><div class="name">Codex</div><div class="tag">BUILD IT</div></div>
+    </div>
+    <div class="card">
+      <div class="num">04</div>
+      <div class="tile" style="color:#111"><svg class="ico"><use href="#i-grok"/></svg></div>
+      <div><div class="name">Grok</div><div class="tag">ASK ANYTHING</div></div>
+    </div>
+  </div>
+
+  <div class="marquee">
+    OCTANE WORLD <i>✦</i>
+    <svg class="ico"><use href="#i-discord"/></svg>DISCORD <i>✦</i>
+    <svg class="ico"><use href="#i-claude"/></svg>CLAUDE <i>✦</i>
+    <svg class="ico"><use href="#i-codex"/></svg>CODEX <i>✦</i>
+    <svg class="ico"><use href="#i-grok"/></svg>GROK <i>✦</i>
+    <svg class="ico"><use href="#i-discord"/></svg>DISCORD <i>✦</i>
+    <svg class="ico"><use href="#i-claude"/></svg>CLAUDE <i>✦</i>
+    <svg class="ico"><use href="#i-codex"/></svg>CODEX <i>✦</i>
+    <svg class="ico"><use href="#i-grok"/></svg>GROK <i>✦</i>
+    <svg class="ico"><use href="#i-discord"/></svg>DISCORD
+  </div>
+</div>
+<script>
+  // 16-point starburst
+  const pts = [];
+  for (let i = 0; i < 32; i++) {
+    const r = i % 2 ? 96 : 122, a = (Math.PI * 2 * i) / 32;
+    pts.push((Math.cos(a) * r).toFixed(1) + ',' + (Math.sin(a) * r).toFixed(1));
+  }
+  document.getElementById('star').setAttribute('points', pts.join(' '));
+</script>
+</body>
+</html>
