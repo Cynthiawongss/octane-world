@@ -48,6 +48,20 @@ Developer Portal 里的每个应用对应一个 Bot 身份。把它安装到 Dis
 | Bot Token／模型登录 | Token 向 Discord 证明“这条消息是哪个 Bot 发的”；模型登录让程序能调用 Claude 或 Codex。两者缺一不可。 | 配置脚本打印 `verified`；容器日志里显示已登录。 |
 | 在线／能回复／已交付 | 绿点只说明网关连上了；有回复说明模型跑起来了；对 Grok 来说，已交付指匹配的 GitHub 评论回到了最初的讨论串。 | 三项分别验证。 |
 
+## 一个任务怎么流转
+
+在讨论串里给牵头的 Bot 发一条消息。它会用真正的 @ 把活交给其他 Bot，所有回复都回到同一个讨论串。
+
+```text
+你         → @ClaudeCode   任务 #42，已批准开工
+ClaudeCode → @Grok         调研 #42 <问题>        （转发器核对议题，唤起 Grok 原生角色）
+Grok 角色  → GitHub        在议题 #42 下评论
+转发器     → @ClaudeCode   把结果发回同一个讨论串
+ClaudeCode → @Codex        动手实现 / ClaudeCode → 你：汇总和需要你拍板的事
+```
+
+Bot 会在你写进角色说明的关卡处停下来等你。结果在三个地方：讨论串本身、GitHub 议题（Grok 的原文）、`/shared/<任务编号>/`（文件）。详见 [SOP](docs/discord-sop.zh-CN.md)。
+
 ## 背后是哪个模型
 
 | Discord 身份 | 背后的程序 | 模型 | 用谁的账号 |
@@ -69,7 +83,8 @@ Discord 免费，不需要 Nitro。一个个人 Discord 账号就能管理服务
 | Codex 写进 `/shared` 的文件被 ClaudeCode 读出 | 已验证 |
 | 三方读取公开网页 | 已验证 |
 | Grok 状态回复，以及三个原生角色的 webhook 接收 | 已验证 |
-| Grok 结果经真实 GitHub 议题自动回到讨论串 | **尚未完整跑通**。上面的英文示例是人工转发的 |
+| Grok 结果经真实 GitHub 议题自动回到讨论串 | 已验证，一个来回约 3 分钟 |
+| 只对 ClaudeCode 说一句 → 它自动派给 Grok → 结果带 @ 回来 → ClaudeCode 自动向你汇总，全程无人转发 | 已验证 |
 | 整套工作台换机备份与恢复 | 尚未演练 |
 
 ## 搭建自己的工作台

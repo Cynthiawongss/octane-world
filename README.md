@@ -52,6 +52,20 @@ Nothing in the setup ties a bot to a job. The example gives ClaudeCode product a
 | Bot token / model login | The token proves to Discord which bot is speaking. The model login lets the worker call Claude or Codex. You need both. | The setup script prints `verified`; the worker's log shows a signed-in session. |
 | Online / replies / delivered | A green dot means the gateway is connected. A reply means the model ran. For Grok, delivery means a matching GitHub comment came back to the original thread. | Check each one separately. |
 
+## How a task flows
+
+Send one message to the lead bot in a thread. It hands work to the others with real mentions, and every reply lands in the same thread.
+
+```text
+You        → @ClaudeCode   task #42, approved to start
+ClaudeCode → @Grok         research #42 <question>      (relay checks the issue, starts the native Grok role)
+Grok role  → GitHub        comment on issue #42
+Relay      → @ClaudeCode   delivery, posted in the same thread
+ClaudeCode → @Codex        build it / ClaudeCode → you: summary and the decision you need to make
+```
+
+The bots stop at the approval points you set in their role notes. Results are in three places: the thread, the GitHub issue for Grok's answers, and `/shared/<task>/` for files. See the [SOP](docs/discord-sop.md).
+
 ## Which model answers
 
 | Discord identity | Program behind it | Model | Paid by |
@@ -73,7 +87,8 @@ Discord is free; no Nitro needed. One personal Discord account can own the serve
 | A file written by Codex in `/shared` read back by ClaudeCode | Verified |
 | All three reading a public URL | Verified |
 | Grok status and webhook receipt for three native roles | Verified |
-| Grok result returned automatically via a real GitHub issue | **Not yet verified end to end.** The example above was relayed by hand. |
+| Grok result returned automatically via a real GitHub issue | Verified, about 3 minutes per round trip |
+| One message to ClaudeCode → it dispatches Grok → the result returns with a mention → ClaudeCode reports back, with no human relay | Verified |
 | Full-workbench backup and restore on a new host | Not yet rehearsed |
 
 ## Set up your own room

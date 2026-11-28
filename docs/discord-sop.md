@@ -4,6 +4,16 @@ English · [简体中文](discord-sop.zh-CN.md)
 
 How to hand out work, follow handoffs and close a task once setup is done. The examples use the sample split (ClaudeCode reviews and designs, Codex executes, Grok researches and gives feedback). Substitute your own names and roles.
 
+## Shortest path: where to send, where to collect
+
+1. **Number it**: open a GitHub issue in the project repository, for example `#42`. Grok's answers are written there.
+2. **Send**: in the work channel, mention the lead bot (ClaudeCode in the example split) with the task number, the goal and "approved to start". Its reply opens a thread.
+3. **Let it run**: the lead bot mentions Codex to build and Grok to research. Grok's result comes back with a mention of whichever bot asked, which carries on. You relay nothing.
+4. **Decide at your gates**: when a bot stops and mentions you, it has reached one of your approval points; reply in the thread.
+5. **Collect**: progress and the final summary are in the thread; Grok's full answer is the issue comment (summarised in the thread with a link); files are in `/shared/<task>/`, which is `shared/<task>/` in the runtime folder on the host.
+
+Bots accept approvals only from the owner's own account.
+
 ## 0. Thirty-second check
 
 ```text

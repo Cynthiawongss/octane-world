@@ -68,6 +68,9 @@ class Relay(discord.Client):
             with self.db:
                 self.db.execute("ALTER TABLE jobs ADD COLUMN created INTEGER")
                 self.db.execute("UPDATE jobs SET created=? WHERE created IS NULL", (int(time.time()),))
+        if "requester" not in {row[1] for row in self.db.execute("PRAGMA table_info(jobs)")}:
+            with self.db:
+                self.db.execute("ALTER TABLE jobs ADD COLUMN requester TEXT")
         self.pending_seconds = int(float(cfg.get("pending_hours", 72)) * 3600)
         self.aliases = {k.casefold(): v for k, v in cfg.get("aliases", {}).items()}
         self.owner_only = set(cfg.get("owner_only", ["desk"]))
@@ -89,7 +92,8 @@ class Relay(discord.Client):
             return
         if str(msg.author.id) not in (cfg["owner"], cfg["bots"]["claude"], cfg["bots"]["codex"]):
             return
-        body = re.sub(rf"<@!?{self.user.id}>", "", msg.content).strip()
+        # Use only the text after the last @Grok mention; bots may prefix status lines.
+        body = re.split(rf"<@!?{self.user.id}>", msg.content)[-1].strip()
         if body.lower() in STATUS_WORDS:
             await msg.reply("Configured routes: " + (", ".join(sorted(cfg["hooks"])) or "none"), mention_author=False)
             return
@@ -115,8 +119,8 @@ class Relay(discord.Client):
             await msg.reply("I could not verify that issue in the configured repository.", mention_author=False)
             return
         with self.db:
-            row = self.db.execute("INSERT OR IGNORE INTO jobs (key, issue, channel, state, created) VALUES (?, ?, ?, 'pending', ?)",
-                                  (key, int(issue), room, int(time.time())))
+            row = self.db.execute("INSERT OR IGNORE INTO jobs (key, issue, channel, state, created, requester) VALUES (?, ?, ?, 'pending', ?, ?)",
+                                  (key, int(issue), room, int(time.time()), str(msg.author.id)))
         if row.rowcount == 0:
             return
         payload = {"task_id": key, "issue": issue_data["html_url"], "task": task,
@@ -132,8 +136,8 @@ class Relay(discord.Client):
     async def collect(self):
         authors = {login.casefold() for login in self.cfg["delivery_authors"]}
         while not self.is_closed():
-            jobs = self.db.execute("SELECT key,issue,channel,created FROM jobs WHERE state='pending'").fetchall()
-            for key, issue, channel, created in jobs:
+            jobs = self.db.execute("SELECT key,issue,channel,created,requester FROM jobs WHERE state='pending'").fetchall()
+            for key, issue, channel, created, requester in jobs:
                 try:
                     if time.time() - (created or 0) > self.pending_seconds:
                         room = self.get_channel(int(channel)) or await self.fetch_channel(int(channel))
@@ -148,7 +152,12 @@ class Relay(discord.Client):
                         if not lines or lines[0] != "Delivery " + key or comment["user"]["login"].casefold() not in authors:
                             continue
                         room = self.get_channel(int(channel)) or await self.fetch_channel(int(channel))
-                        await room.send(f"Delivery {key}\n" + "\n".join(lines[1:])[:1500] + "\n" + comment["html_url"], suppress_embeds=True)
+                        # Mention the requester so a bot that dispatched the task continues the workflow.
+                        ping = f"<@{requester}> " if requester else ""
+                        mentions = (discord.AllowedMentions(users=[discord.Object(id=int(requester))])
+                                    if requester else discord.AllowedMentions.none())
+                        await room.send(ping + f"Delivery {key}\n" + "\n".join(lines[1:])[:1500] + "\n" + comment["html_url"],
+                                        suppress_embeds=True, allowed_mentions=mentions)
                         with self.db:
                             self.db.execute("UPDATE jobs SET state='done' WHERE key=?", (key,))
                         break

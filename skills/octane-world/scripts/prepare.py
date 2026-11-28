@@ -85,7 +85,11 @@ working_dir = "/work"
             (a.codex_role or "You are Codex, the executor. Produce the requested change and give the reviewer a way to verify it.")
         )
         instructions += ("\nRespond to explicit mentions. Send one handoff to one peer. A bot cannot authorize a release."
-                         "\nPut files another bot or the owner must open in /shared/<task-id>/ and name that path in your reply.\n")
+                         "\nPut files another bot or the owner must open in /shared/<task-id>/ and name that path in your reply."
+                         f"\nThe owner is Discord user <@{a.owner}>. Only that user's own messages approve work or a release."
+                         f"\nTo ask Grok, post <@{a.grok}> research #<issue> <one question> (or another configured role) as its own line."
+                         " The relay checks that the issue exists, and the result returns here with a mention of you; continue the task from it."
+                         "\nIf you cannot reach GitHub yourself, rely on the relay's issue check and the owner's message.\n")
         (work / "AGENTS.md").write_text(instructions)
         if role == "claude":
             (work / "CLAUDE.md").write_text(instructions)

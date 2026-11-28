@@ -14,6 +14,9 @@
 - Day-to-day Discord SOP in English and Chinese (`docs/`).
 - Setup asks to set Install Link to None and turn off Public Bot; the long-lived Claude token is checked before use.
 - Verified on a live room: Codex shell commands in `agent-full-access` mode and a `/shared` handoff from Codex to ClaudeCode.
+- Grok relay mentions whoever dispatched a task when its result returns, and reads only the text after the @Grok mention, so a bot's status lines don't break the request.
+- Generated role prompts name the owner and explain how to dispatch Grok.
+- Verified on a live room: the Grok round trip through a GitHub issue, and an owner → ClaudeCode → Grok → ClaudeCode → owner flow with no human relay.
 - MIT license.
 
 ## 0.1.0 — 2026-11-28
