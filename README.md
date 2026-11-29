@@ -114,6 +114,10 @@ To use another text channel in the same server, grant the bots access and add th
 
 Optionally, the relay keeps a card per bot in a private channel: colored progress bars for each plan limit, what is left, when it resets, and Codex's extra-credit balance, refreshed every 15 minutes or on `@Grok usage`. ClaudeCode and Codex show subscription limits, not API spend; Grok exposes no usage, so its card counts relay jobs. Setup is one channel ID ([steps](skills/octane-world/SKILL.md#show-plan-usage-optional)).
 
+### Watch a turn in progress
+
+OpenAB posts a worker's reply only when the turn ends, so the relay adds a live progress card to the thread once a turn runs past 20 seconds: elapsed time, the worker's latest note, its recent steps and how long similar turns took. It reads local logs, so it uses no plan quota, and it follows the workers into any channel ([SOP](docs/discord-sop.md#10-see-what-they-are-doing-progress-cards)).
+
 ## Where things are kept
 
 | Record | Lives in | Survives leaving Discord? |

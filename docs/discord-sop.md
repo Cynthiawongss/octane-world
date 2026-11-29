@@ -10,9 +10,9 @@ How to hand out work, follow handoffs and close a task once setup is done. The e
 2. **Send**: in the work channel, mention the lead bot (ClaudeCode in the example split) with the task number, the goal and "approved to start". Its reply opens a thread.
 3. **Let it run**: the lead bot mentions Codex to build and Grok to research. Grok's result comes back with a mention of whichever bot asked, which carries on. You relay nothing.
 4. **Decide at your gates**: when a bot stops and mentions you, it has reached one of your approval points; reply in the thread.
-5. **Collect**: progress and the final summary are in the thread; Grok's full answer is the issue comment (summarised in the thread with a link); files are in `/shared/<task>/`, which is `shared/<task>/` in the runtime folder on the host.
+5. **Collect**: progress and the final summary are in the thread; Grok's full answer is saved as `/shared/<task>/grok-<key>.md` (the original is the issue comment; the thread shows only the start and a link); files are in `/shared/<task>/`, which is `shared/<task>/` in the runtime folder on the host.
 
-Bots accept approvals only from the owner's own account.
+Bots accept approvals only from the owner's own account. Codex sees only the message that mentions it, so ClaudeCode quotes your approval word for word when handing off and Codex builds on that; a release, a payment, an outside message or final acceptance still needs you directly.
 
 ## 0. Thirty-second check
 
@@ -90,7 +90,15 @@ Paste it into the issue. Test: a fresh session given only "task #42" should find
 
 If the usage board is set up, its private channel holds one message with a card per bot, refreshed every 15 minutes. Green bars are under 60%, yellow under 85%, red above. Send `@Grok usage` there to refresh now, or in the work channel for a copy. Codex's card is as fresh as its last run, which the card states. Grok shows only how many jobs it relayed.
 
-## 10. When something is off
+## 10. See what they are doing: progress cards
+
+When a worker's turn runs past 20 seconds, Grok posts a progress card in that thread and updates it every 15 seconds: start time and elapsed time, the worker's latest note, its latest steps (what it considered, commands it ran, pages it opened), and how long similar turns took before. It turns ✅ with the total time when done, and red after 3 minutes without a new step. Each worker keeps one card per thread; the next turn replaces it. Cards work in any channel, use no plan quota and mention no one. Codex's reasoning titles are shown; ClaudeCode keeps its reasoning encrypted, so its card shows only the steps.
+
+## 11. New channels or servers
+
+With `--any-channel`, the workers answer in any channel or server they are invited to, cards included, and still only for you and the peer bots. Invite the three bots to a new server yourself; they are not public, so nobody else can. Without that option, add the channel ID to `allowed_channels` in `claude.toml` and `codex.toml` and to `channels` in `grok-routing.json`, then restart.
+
+## 12. When something is off
 
 | Symptom | Check first |
 | --- | --- |
@@ -100,6 +108,8 @@ If the usage board is set up, its private channel holds one message with a card 
 | Codex answers but commands fail | Codex mode in `codex.toml` ([SKILL](../skills/octane-world/SKILL.md)) |
 | Two replies to one message | Two bots mentioned, or two copies of one worker running |
 | Grok accepted, nothing returns | Native run, issue permissions, first-line marker, `delivery_authors` |
+| One bot posts many messages, each mentioning the other | `tool_display = "compact"` under `[reactions]` in `claude.toml` and `codex.toml` |
+| No progress card appears | Relay running; `progress_cards` true in `grok-routing.json`; Grok can post in that channel |
 | Usage card says unavailable | Worker running; `python3 usage_board.py "$RUNTIME"` on the host shows the error |
 | Silent after sleep or reboot | Host awake; `docker compose ps`; relay running |
 

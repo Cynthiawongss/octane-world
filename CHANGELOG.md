@@ -12,6 +12,8 @@
 - READMEs: concept table, verification status, storage table, credential safety, Claude Code install path.
 - Roles are examples: `--claude-role` / `--codex-role`, and Grok role names, aliases and owner-only routes come from `grok-routing.json`.
 - Day-to-day Discord SOP in English and Chinese (`docs/`).
+- Progress cards: the relay posts a live card in any thread where a worker turn runs past 20 seconds (elapsed time, latest note, steps, typical duration). `--any-channel` lets the workers answer in any channel or server they are invited to.
+- Handoffs: role notes give each worker its peer's mention, keep `<@id>` out of tool commands and files, and let Codex build on an owner approval that ClaudeCode quotes. The relay ignores a bot's empty mention and saves Grok's full answer to `/shared/<issue>/`. Workers use compact tool lines so a long reply is not split into many messages that each repeat the handoff mention.
 - Setup asks to set Install Link to None and turn off Public Bot; the long-lived Claude token is checked before use.
 - Verified on a live room: Codex shell commands in `agent-full-access` mode and a `/shared` handoff from Codex to ClaudeCode.
 - Grok relay mentions whoever dispatched a task when its result returns, and reads only the text after the @Grok mention, so a bot's status lines don't break the request.

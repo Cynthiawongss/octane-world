@@ -14,6 +14,7 @@ import urllib.request
 import discord
 
 import usage_board
+import progress_board
 
 # Role names come from the keys of "hooks" in grok-routing.json, plus optional "aliases".
 ROLE_NAME = re.compile(r"[a-z][a-z0-9-]{0,23}")
@@ -21,6 +22,8 @@ REQUEST = re.compile(r"(\S+?)\s*#([1-9]\d{0,9})\s+(.{1,1200})", re.S)
 STATUS_WORDS = {"status", "状态"}
 USAGE_WORDS = {"usage", "用量"}
 USAGE_SECONDS = 15 * 60
+PROGRESS_SECONDS = 15
+PROGRESS_MIN_SECONDS = 20
 MIN_GH = (2, 48)  # gh api --slurp
 
 
@@ -81,6 +84,7 @@ class Relay(discord.Client):
         self.owner_only = set(cfg.get("owner_only", ["desk"]))
         self.worker = None
         self.usage_worker = None
+        self.progress_worker = None
 
     def usage_state(self):
         path = self.root / "usage-board.json"
@@ -114,6 +118,61 @@ class Relay(discord.Client):
                 print("Usage board refresh failed:", repr(exc), flush=True)
             await asyncio.sleep(USAGE_SECONDS)
 
+    async def replied_after(self, room, service, message_id):
+        """True once the worker has posted in the room after the request it is answering."""
+        async for m in room.history(after=discord.Object(id=int(message_id)), limit=50):
+            if str(m.author.id) == self.cfg["bots"][service]:
+                return True
+        return False
+
+    async def progress_once(self, cards):
+        """One live card per worker per room, for turns that run longer than PROGRESS_MIN_SECONDS."""
+        for service in ("claude", "codex"):
+            turn = await asyncio.to_thread(progress_board.current, self.root, service)
+            if not turn or not turn["sender"].get("message_id"):
+                continue
+            s = turn["sender"]
+            room_id = int(s.get("thread_id") or s.get("channel_id") or 0)
+            key = f"{service}-{room_id}"
+            card = cards.get(key)
+            if card and card["turn"] == s["message_id"] and card.get("finished"):
+                continue
+            room = self.get_channel(room_id) or await self.fetch_channel(room_id)
+            idle = time.time() - turn["last"]
+            finished = turn["done"] or (idle > 20 and await self.replied_after(room, service, s["message_id"]))
+            if not card or card["turn"] != s["message_id"]:
+                age = time.time() - turn["start"]
+                if finished or age < PROGRESS_MIN_SECONDS or age > 1800:
+                    continue
+                if card:
+                    try:
+                        await room.get_partial_message(card["message"]).delete()
+                    except discord.DiscordException:
+                        pass
+                msg = await room.send(embed=discord.Embed.from_dict(progress_board.embed(self.root, service, turn)))
+                cards[key] = card = {"turn": s["message_id"], "message": msg.id}
+            else:
+                await room.get_partial_message(card["message"]).edit(
+                    embed=discord.Embed.from_dict(progress_board.embed(self.root, service, turn, finished)))
+            if finished:
+                card["finished"] = True
+                progress_board.record(self.root, service, turn["last"] - turn["start"], len(turn["steps"]))
+        for k in list(cards)[:-200]:
+            cards.pop(k)
+        (self.root / "progress-cards.json").write_text(json.dumps(cards))
+
+    async def progress_loop(self):
+        try:
+            cards = json.loads((self.root / "progress-cards.json").read_text())
+        except (OSError, ValueError):
+            cards = {}
+        while not self.is_closed():
+            try:
+                await self.progress_once(cards)
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError, discord.DiscordException) as exc:
+                print("Progress card failed:", repr(exc), flush=True)
+            await asyncio.sleep(PROGRESS_SECONDS)
+
     async def on_ready(self):
         if str(self.user.id) != self.cfg["bots"]["grok"]:
             await self.close()
@@ -122,19 +181,25 @@ class Relay(discord.Client):
             self.worker = asyncio.create_task(self.collect())
         if self.cfg.get("usage_channel") and (self.usage_worker is None or self.usage_worker.done()):
             self.usage_worker = asyncio.create_task(self.usage_loop())
+        if self.cfg.get("progress_cards", True) and (self.progress_worker is None or self.progress_worker.done()):
+            self.progress_worker = asyncio.create_task(self.progress_loop())
 
     async def on_message(self, msg):
         cfg = self.cfg
-        if not msg.guild or str(msg.guild.id) != cfg["guild"] or self.user not in msg.mentions:
+        if not msg.guild or self.user not in msg.mentions:
             return
         room = str(msg.channel.id)
         rooms = set(cfg["channels"]) | ({cfg["usage_channel"]} if cfg.get("usage_channel") else set())
-        if room not in rooms and str(getattr(msg.channel, "parent_id", "")) not in rooms:
+        # any_channel: every server and channel the bot was invited to; the author check below still applies.
+        if not cfg.get("any_channel") and (str(msg.guild.id) != cfg["guild"] or (
+                room not in rooms and str(getattr(msg.channel, "parent_id", "")) not in rooms)):
             return
         if str(msg.author.id) not in (cfg["owner"], cfg["bots"]["claude"], cfg["bots"]["codex"]):
             return
         # Use only the text after the last @Grok mention; bots may prefix status lines.
         body = re.split(rf"<@!?{self.user.id}>", msg.content)[-1].strip()
+        if not body and str(msg.author.id) != cfg["owner"]:
+            return  # a bot's long reply can split right after the mention; its request follows in the next message
         if body.lower() in USAGE_WORDS:
             if str(msg.author.id) != cfg["owner"]:
                 return
@@ -206,7 +271,12 @@ class Relay(discord.Client):
                         ping = f"<@{requester}> " if requester else ""
                         mentions = (discord.AllowedMentions(users=[discord.Object(id=int(requester))])
                                     if requester else discord.AllowedMentions.none())
-                        await room.send(ping + f"Delivery {key}\n" + "\n".join(lines[1:])[:1500] + "\n" + comment["html_url"],
+                        # Discord shows only the start, and workers may not reach a private repository: keep the full answer in /shared.
+                        folder = self.root / "shared" / str(issue)
+                        folder.mkdir(parents=True, exist_ok=True)
+                        (folder / f"grok-{key}.md").write_text("\n".join(lines[1:]) + "\n\nSource: " + comment["html_url"] + "\n")
+                        await room.send(ping + f"Delivery {key}\nFull text: /shared/{issue}/grok-{key}.md\n"
+                                        + "\n".join(lines[1:])[:1400] + "\n" + comment["html_url"],
                                         suppress_embeds=True, allowed_mentions=mentions)
                         with self.db:
                             self.db.execute("UPDATE jobs SET state='done' WHERE key=?", (key,))
