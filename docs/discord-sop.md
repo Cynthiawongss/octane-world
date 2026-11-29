@@ -86,7 +86,11 @@ owner | latest output and path | sources | your review | Codex's response | my d
 
 Paste it into the issue. Test: a fresh session given only "task #42" should find the output, state the decisions and continue.
 
-## 9. When something is off
+## 9. Check usage
+
+If the usage board is set up, its private channel holds one message with a card per bot, refreshed every 15 minutes. Green bars are under 60%, yellow under 85%, red above. Send `@Grok usage` there to refresh now, or in the work channel for a copy. Codex's card is as fresh as its last run, which the card states. Grok shows only how many jobs it relayed.
+
+## 10. When something is off
 
 | Symptom | Check first |
 | --- | --- |
@@ -96,6 +100,7 @@ Paste it into the issue. Test: a fresh session given only "task #42" should find
 | Codex answers but commands fail | Codex mode in `codex.toml` ([SKILL](../skills/octane-world/SKILL.md)) |
 | Two replies to one message | Two bots mentioned, or two copies of one worker running |
 | Grok accepted, nothing returns | Native run, issue permissions, first-line marker, `delivery_authors` |
+| Usage card says unavailable | Worker running; `python3 usage_board.py "$RUNTIME"` on the host shows the error |
 | Silent after sleep or reboot | Host awake; `docker compose ps`; relay running |
 
 Never paste tokens, login codes or webhook keys into chat, issues or screenshots. If it happens, [rotate them](../skills/octane-world/references/operations.md#rotate-a-leaked-token).

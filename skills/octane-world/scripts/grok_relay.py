@@ -13,10 +13,14 @@ import urllib.request
 
 import discord
 
+import usage_board
+
 # Role names come from the keys of "hooks" in grok-routing.json, plus optional "aliases".
 ROLE_NAME = re.compile(r"[a-z][a-z0-9-]{0,23}")
 REQUEST = re.compile(r"(\S+?)\s*#([1-9]\d{0,9})\s+(.{1,1200})", re.S)
 STATUS_WORDS = {"status", "状态"}
+USAGE_WORDS = {"usage", "用量"}
+USAGE_SECONDS = 15 * 60
 MIN_GH = (2, 48)  # gh api --slurp
 
 
@@ -62,6 +66,7 @@ class Relay(discord.Client):
     def __init__(self, cfg, root):
         super().__init__(intents=discord.Intents.default(), allowed_mentions=discord.AllowedMentions.none())
         self.cfg = cfg
+        self.root = root
         self.db = sqlite3.connect(root / "grok-jobs.sqlite3")
         self.db.execute("CREATE TABLE IF NOT EXISTS jobs (key TEXT PRIMARY KEY, issue INTEGER, channel TEXT, state TEXT)")
         if "created" not in {row[1] for row in self.db.execute("PRAGMA table_info(jobs)")}:
@@ -75,6 +80,39 @@ class Relay(discord.Client):
         self.aliases = {k.casefold(): v for k, v in cfg.get("aliases", {}).items()}
         self.owner_only = set(cfg.get("owner_only", ["desk"]))
         self.worker = None
+        self.usage_worker = None
+
+    def usage_state(self):
+        path = self.root / "usage-board.json"
+        return json.loads(path.read_text()) if path.is_file() else {}
+
+    async def refresh_usage(self):
+        """Edit the board message in usage_channel in place, posting it once, and return the embeds."""
+        em = [discord.Embed.from_dict(d) for d in await asyncio.to_thread(usage_board.embeds, self.root)]
+        channel = self.cfg.get("usage_channel")
+        if not channel:
+            return em
+        state = self.usage_state()
+        room = self.get_channel(int(channel)) or await self.fetch_channel(int(channel))
+        board = None
+        if state.get("channel") == channel and state.get("message"):
+            try:
+                board = await room.fetch_message(int(state["message"]))
+                await board.edit(content=None, embeds=em)
+            except discord.NotFound:
+                board = None
+        if board is None:
+            board = await room.send(embeds=em)
+            (self.root / "usage-board.json").write_text(json.dumps({"channel": channel, "message": str(board.id)}))
+        return em
+
+    async def usage_loop(self):
+        while not self.is_closed():
+            try:
+                await self.refresh_usage()
+            except (OSError, ValueError, discord.DiscordException) as exc:
+                print("Usage board refresh failed:", repr(exc), flush=True)
+            await asyncio.sleep(USAGE_SECONDS)
 
     async def on_ready(self):
         if str(self.user.id) != self.cfg["bots"]["grok"]:
@@ -82,18 +120,30 @@ class Relay(discord.Client):
             raise ValueError("Grok token belongs to a different bot.")
         if self.worker is None or self.worker.done():
             self.worker = asyncio.create_task(self.collect())
+        if self.cfg.get("usage_channel") and (self.usage_worker is None or self.usage_worker.done()):
+            self.usage_worker = asyncio.create_task(self.usage_loop())
 
     async def on_message(self, msg):
         cfg = self.cfg
         if not msg.guild or str(msg.guild.id) != cfg["guild"] or self.user not in msg.mentions:
             return
         room = str(msg.channel.id)
-        if room not in cfg["channels"] and str(getattr(msg.channel, "parent_id", "")) not in cfg["channels"]:
+        rooms = set(cfg["channels"]) | ({cfg["usage_channel"]} if cfg.get("usage_channel") else set())
+        if room not in rooms and str(getattr(msg.channel, "parent_id", "")) not in rooms:
             return
         if str(msg.author.id) not in (cfg["owner"], cfg["bots"]["claude"], cfg["bots"]["codex"]):
             return
         # Use only the text after the last @Grok mention; bots may prefix status lines.
         body = re.split(rf"<@!?{self.user.id}>", msg.content)[-1].strip()
+        if body.lower() in USAGE_WORDS:
+            if str(msg.author.id) != cfg["owner"]:
+                return
+            em = await self.refresh_usage()
+            if room == cfg.get("usage_channel"):
+                await msg.add_reaction("✅")
+            else:
+                await msg.reply(embeds=em, mention_author=False)
+            return
         if body.lower() in STATUS_WORDS:
             await msg.reply("Configured routes: " + (", ".join(sorted(cfg["hooks"])) or "none"), mention_author=False)
             return

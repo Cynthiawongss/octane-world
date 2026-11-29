@@ -110,6 +110,10 @@ Once it works, the [day-to-day SOP](docs/discord-sop.md) covers threads, mention
 
 To use another text channel in the same server, grant the bots access and add the channel ID to the workers' allowlists. In another server, install the applications there and configure the server and channel IDs for a separate runtime.
 
+### Watch plan usage
+
+Optionally, the relay keeps a card per bot in a private channel: colored progress bars for each plan limit, what is left, when it resets, and Codex's extra-credit balance, refreshed every 15 minutes or on `@Grok usage`. ClaudeCode and Codex show subscription limits, not API spend; Grok exposes no usage, so its card counts relay jobs. Setup is one channel ID ([steps](skills/octane-world/SKILL.md#show-plan-usage-optional)).
+
 ## Where things are kept
 
 | Record | Lives in | Survives leaving Discord? |

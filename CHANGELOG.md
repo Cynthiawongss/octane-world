@@ -17,6 +17,7 @@
 - Grok relay mentions whoever dispatched a task when its result returns, and reads only the text after the @Grok mention, so a bot's status lines don't break the request.
 - Generated role prompts name the owner and explain how to dispatch Grok.
 - Verified on a live room: the Grok round trip through a GitHub issue, and an owner → ClaudeCode → Grok → ClaudeCode → owner flow with no human relay.
+- Optional usage board: `usage_board.py` plus `usage_channel` in `grok-routing.json` keep one message of per-bot cards (plan limits, resets, Codex extra credits) in a private channel, refreshed every 15 minutes or on `@Grok usage`. Verified on a live room.
 - MIT license.
 
 ## 0.1.0 — 2026-11-28

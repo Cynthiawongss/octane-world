@@ -63,6 +63,16 @@ Defaults change with provider releases. Ask each worker which model answered and
 
 Follow [Grok routing and delivery](references/grok.md). The included relay accepts explicit mentions in approved channels and their threads. Keep the desk route owner-only. Start with one webhook and a read-only receipt before binding additional roles.
 
+## Show plan usage (optional)
+
+The relay can keep one message of usage cards in a private channel, edited in place every 15 minutes. ClaudeCode's card comes from `claude -p /usage` in the claude worker (plan percentages and reset times). Codex's card comes from the `rate_limits` its session logs record after each turn, including any extra-credit balance, so it is only as fresh as Codex's last run. Grok exposes no usage; its card counts relay jobs. These are subscription limits, not API spend.
+
+1. Create a private text channel. Add only the Grok bot; it needs View Channel, Send Messages and Embed Links there.
+2. Put the channel ID in `usage_channel` in `grok-routing.json` and restart the relay. The relay must run on the Docker host, because it reads the workers with `docker compose exec`.
+3. Preview the cards without Discord: `python3 "$SKILL_DIR/scripts/usage_board.py" "$RUNTIME"`.
+
+The owner can send `@Grok usage` in the usage channel to refresh at once, or in the work channel to get a copy as a reply. If Claude Code changes the `/usage` wording, its card says the usage is unavailable until the parser in `usage_board.py` is updated.
+
 ## Prove each boundary
 
 1. Mention ClaudeCode and Codex individually. Ask each to open a public example page and give its title, the tool it used and its model. Ask Codex to run `pwd` and write a file under `/shared/test/`, then ask ClaudeCode to read it. Verify the reply author and thread. A healthy container or an online bot only proves part of the path.

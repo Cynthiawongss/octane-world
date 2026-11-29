@@ -35,7 +35,7 @@ def main():
     (a.directory / ".gitignore").write_text("*\n!.gitignore\n")
     (a.directory / "grok-routing.json").write_text(json.dumps({
         "guild": a.guild, "channels": [a.channel], "owner": a.owner,
-        "bots": bots, "repo": "", "delivery_authors": [], "hooks": {}, "pending_hours": 72,
+        "bots": bots, "repo": "", "delivery_authors": [], "hooks": {}, "pending_hours": 72, "usage_channel": "",
         "owner_only": ["desk"], "aliases": {"前台": "desk", "调研": "research", "反馈": "feedback", "用户反馈": "feedback"}
     }, indent=2) + "\n")
     services = {}
