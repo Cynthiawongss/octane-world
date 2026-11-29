@@ -52,7 +52,7 @@ CLAUDE_LABELS = {"Current session": "Current 5 hours", "Current week (all models
 
 
 def claude_usage(root):
-    out = _exec(root, "claude", 'cd /tmp && claude -p "/usage"')
+    out = _exec(root, "claude", 'cd /tmp && claude -p --no-session-persistence "/usage"')
     rows = []
     for line in out.splitlines():
         m = re.match(r"\s*(.+?): (\d+(?:\.\d+)?)% used(?: · resets (.+))?$", line)
