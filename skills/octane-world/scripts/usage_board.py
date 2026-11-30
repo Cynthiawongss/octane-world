@@ -51,15 +51,40 @@ def _parse_reset(text):
 CLAUDE_LABELS = {"Current session": "Current 5 hours", "Current week (all models)": "This week · all models"}
 
 
-def claude_usage(root):
-    out = _exec(root, "claude", 'cd /tmp && claude -p --no-session-persistence "/usage"')
+def _claude_rows(out):
     rows = []
     for line in out.splitlines():
-        m = re.match(r"\s*(.+?): (\d+(?:\.\d+)?)% used(?: · resets (.+))?$", line)
+        m = re.match(r"\s*(.+?): (\d+(?:\.\d+)?)% used(?: · resets (.+))?$", line.strip())
         if m:
             name, pct, reset = m.groups()
             label = CLAUDE_LABELS.get(name) or re.sub(r"^Current week \((.+)\)$", r"This week · \1", name)
             rows.append((label, float(pct), _parse_reset(reset) if reset else None))
+    return rows
+
+
+def claude_usage(root):
+    # /usage sometimes prints only the local-session summary when the plan-limit lookup fails; retry, then
+    # fall back to the last good reading instead of showing the raw text.
+    rows, stale = [], None
+    for _ in range(2):
+        rows = _claude_rows(_exec(root, "claude", 'cd /tmp && claude -p --no-session-persistence "/usage"'))
+        if rows:
+            break
+        time.sleep(5)
+    cache_file = root / "usage-cache.json"
+    try:
+        cache = json.loads(cache_file.read_text())
+    except (OSError, ValueError):
+        cache = {}
+    if rows:
+        cache["claude"] = {"at": time.time(), "rows": [[l, p, r.timestamp() if r else None] for l, p, r in rows]}
+        cache_file.write_text(json.dumps(cache))
+    elif cache.get("claude"):
+        stale = datetime.fromtimestamp(cache["claude"]["at"], timezone.utc)
+        now = datetime.now(timezone.utc)
+        for l, p, r in cache["claude"]["rows"]:
+            r = datetime.fromtimestamp(r, timezone.utc) if r else None
+            rows.append((l, 0.0, None) if r and r < now else (l, p, r))  # a window that reset since is back to 0%
     plan = None
     try:
         info = json.loads(_exec(root, "claude", 'cat ~/.claude/.credentials.json'))["claudeAiOauth"]
@@ -68,7 +93,8 @@ def claude_usage(root):
         plan = f"{plan} {tier.group(1)}" if plan and tier else plan
     except (ValueError, KeyError, TypeError):
         pass
-    return {"plan": plan, "rows": rows, "error": None if rows else (out.strip()[:200] or "no usage lines returned")}
+    return {"plan": plan, "rows": rows, "stale": stale,
+            "error": None if rows else "Claude returned no plan limits this time; the next refresh tries again"}
 
 
 def codex_usage(root):
@@ -109,12 +135,16 @@ def codex_usage(root):
 def grok_usage(root):
     db = sqlite3.connect((root / "grok-jobs.sqlite3").as_uri() + "?mode=ro", uri=True)  # read-only; never creates the file
     day_ago = time.time() - 86400
-    today = waiting = 0
+    today = waiting = total = 0
+    last = None
     for created, state in db.execute("SELECT created,state FROM jobs"):
+        total += 1
+        last = max(last or 0, created or 0) or None
         today += (created or 0) > day_ago
         waiting += state == "pending"
     db.close()
-    return {"today": today, "waiting": waiting}
+    return {"today": today, "waiting": waiting, "total": total,
+            "last": datetime.fromtimestamp(last, timezone.utc) if last else None}
 
 
 GREEN, YELLOW, RED, GREY = 0x3BA55C, 0xFAA61A, 0xED4245, 0x80848E
@@ -157,6 +187,8 @@ def embeds(root):
     now = datetime.now(timezone.utc)
     claude = {"title": "ClaudeCode · " + (c.get("plan") or "subscription"), "color": _color(c["rows"]),
               "fields": _fields(c["rows"]) or [{"name": "Usage unavailable", "value": c.get("error") or "-"}]}
+    if c.get("stale"):
+        claude["description"] = f"Not read this time; showing the reading from {_ts(c['stale'], 'R')}"
     codex_fields = _fields(x.get("rows", [])) or [{"name": "Usage unavailable", "value": x.get("error") or "-"}]
     if x.get("credits") is not None:
         codex_fields.append({"name": "💳 Extra credits", "value": f"**{x['credits']:,.0f}** left", "inline": False})
@@ -165,8 +197,11 @@ def embeds(root):
     if x.get("seen"):
         codex["description"] = f"As of Codex's last run ({_ts(x['seen'], 'R')})"
     grok = {"title": "Grok", "color": GREY,
-            "description": (f"Grok exposes no usage · **{g['today']}** relay jobs in the last 24 hours, **{g['waiting']}** waiting"
-                            if "today" in g else f"Unavailable: {g.get('error')}"),
+            "description": (
+                "Grok exposes no plan usage; this counts the research jobs relayed to it\n"
+                f"**{g['today']}** in the last 24 hours · **{g['total']}** in all · **{g['waiting']}** waiting"
+                + (f"\nLatest: {_ts(g['last'])} ({_ts(g['last'], 'R')})" if g.get("last") else "")
+                if "today" in g else f"Unavailable: {g.get('error')}"),
             "footer": {"text": "Refreshes every 15 minutes · @Grok usage refreshes now"},
             "timestamp": now.isoformat()}
     return [claude, codex, grok]
