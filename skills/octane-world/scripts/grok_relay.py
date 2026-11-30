@@ -208,10 +208,14 @@ class Relay(discord.Client):
         done = cards.setdefault("_opened", [])
         mid = turn["sender"]["message_id"]
         text = turn.get("text") or ""
-        if not self.cfg.get("open_files", True) or mid in done or self.cfg["owner"] not in text:
+        # a real mention of the owner (a gate), not the owner's ID quoted in a handoff
+        if not self.cfg.get("open_files", True) or mid in done or not re.search(rf"<@!?{self.cfg['owner']}>", text):
             return
+        if re.search(rf"<@!?{self.user.id}>\s*(?:open|打开|打開)", text, re.I):
+            return  # the worker asked Grok to open it; the mention handler does that
         done.append(mid)
         del done[:-200]
+        (self.root / "progress-cards.json").write_text(json.dumps(cards))  # a later failure must not reopen it
         opener = shutil.which("open") or shutil.which("xdg-open")
         files = []
         for ref in dict.fromkeys(SHARED_REF.findall(text)):
@@ -224,7 +228,10 @@ class Relay(discord.Client):
             await asyncio.to_thread(subprocess.run, [opener, str(f)], stdin=subprocess.DEVNULL)
             links.append(f"http://127.0.0.1:{self.open_port}/{f.relative_to(self.shared).as_posix()}")
         if links:
-            await room.send("📂 Opened on the host:\n" + "\n".join(links), suppress_embeds=True)
+            room_id = int(turn["sender"].get("thread_id") or turn["sender"].get("channel_id"))
+            room = room or self.get_channel(room_id) or await self.fetch_channel(room_id)
+            await room.send("📂 Opened in your browser on the host, no terminal needed:\n" + "\n".join(links),
+                            suppress_embeds=True)
 
     async def progress_once(self, cards):
         """One live card per worker per room, for turns that run longer than PROGRESS_MIN_SECONDS."""
@@ -233,6 +240,8 @@ class Relay(discord.Client):
             if not turn or not turn["sender"].get("message_id"):
                 continue
             s = turn["sender"]
+            if turn["done"] and time.time() - turn["start"] < 1800:
+                await self.auto_open(cards, None, turn)  # from the log alone: a flaky connection cannot delay it
             room_id = int(s.get("thread_id") or s.get("channel_id") or 0)
             key = f"{service}-{room_id}"
             card = cards.get(key)
@@ -271,8 +280,9 @@ class Relay(discord.Client):
             cards = {}
         while not self.is_closed():
             try:
-                await self.progress_once(cards)
-            except (OSError, ValueError, KeyError, subprocess.SubprocessError, discord.DiscordException) as exc:
+                # one hung request or unexpected error must not stop cards and auto-open for good
+                await asyncio.wait_for(self.progress_once(cards), 120)
+            except Exception as exc:  # noqa: BLE001 - the loop must survive anything
                 print("Progress card failed:", repr(exc), flush=True)
             await asyncio.sleep(PROGRESS_SECONDS)
 

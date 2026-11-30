@@ -2,6 +2,7 @@
 
 ## 0.2.0 — unreleased
 
+- Auto-open no longer waits on Discord, survives a hung request, needs a real owner mention, skips files the worker already asked Grok to open, and workers are told never to send terminal steps or host paths.
 - A worker reply that mentions the owner and names `/shared` pages opens them on the host automatically, in any thread.
 - `@Grok open /shared/<task>/<file>` opens a deliverable on the host and replies with a local link; workers end gate and delivery replies with it.
 - Usage board: retries `/usage` and falls back to the last good ClaudeCode reading instead of printing raw output; the Grok card adds total and latest relay jobs.

@@ -103,7 +103,8 @@ working_dir = "/work"
                             " a release, a payment, an outside message or final acceptance still needs the owner directly."
                             "\nDo not reply to a mention that carries only tool lines and no handoff.")
                          + f"\nWhoever stops at a gate for the owner shows the file: the bot sending a mockup or a delivery ends that reply with one line per file (at most 3): <@{a.grok}> open /shared/<task-id>/<file>."
-                         " The relay opens it on the owner's computer and replies with a local link; never ask the owner to look for it in a file manager.\n")
+                         " The relay opens it on the owner's computer and replies with a local link. Never tell the owner to open a terminal, run an open command"
+                         " or search a file manager, and write paths as /shared/..., never as a host path.\n")
         (work / "AGENTS.md").write_text(instructions)
         if role == "claude":
             (work / "CLAUDE.md").write_text(instructions)
