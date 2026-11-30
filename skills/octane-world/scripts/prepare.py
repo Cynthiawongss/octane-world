@@ -37,7 +37,7 @@ def main():
     (a.directory / ".gitignore").write_text("*\n!.gitignore\n")
     (a.directory / "grok-routing.json").write_text(json.dumps({
         "guild": a.guild, "channels": [a.channel], "owner": a.owner,
-        "bots": bots, "repo": "", "delivery_authors": [], "hooks": {}, "pending_hours": 72, "usage_channel": "", "progress_cards": True, "any_channel": a.any_channel,
+        "bots": bots, "repo": "", "delivery_authors": [], "hooks": {}, "pending_hours": 72, "usage_channel": "", "progress_cards": True, "open_files": True, "open_port": 8765, "any_channel": a.any_channel,
         "owner_only": ["desk"], "aliases": {"前台": "desk", "调研": "research", "反馈": "feedback", "用户反馈": "feedback"}
     }, indent=2) + "\n")
     services = {}
@@ -101,7 +101,9 @@ working_dir = "/work"
                             if role == "claude" else
                             "\nYou only see the message that mentions you. If ClaudeCode quotes the owner's approval for the issue, you may build;"
                             " a release, a payment, an outside message or final acceptance still needs the owner directly."
-                            "\nDo not reply to a mention that carries only tool lines and no handoff.") + "\n")
+                            "\nDo not reply to a mention that carries only tool lines and no handoff.")
+                         + f"\nWhen the owner should look at a file, end your reply with one line per file (at most 3): <@{a.grok}> open /shared/<task-id>/<file>."
+                         " The relay opens it on the owner's computer and replies with a local link; never ask the owner to look for it in a file manager.\n")
         (work / "AGENTS.md").write_text(instructions)
         if role == "claude":
             (work / "CLAUDE.md").write_text(instructions)

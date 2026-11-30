@@ -65,6 +65,8 @@ Each step should show who mentioned whom. If a step has no mention, the chain st
 
 Each worker has a private `/work`. Ask for anything the other worker or you must open to go in `/shared/<task>/`, with the path in the reply. On the host it is `shared/<task>/` in the runtime folder.
 
+You don't have to find it yourself. When a bot wants you to look, it ends its reply with `@Grok open /shared/<task>/<file>`; the relay opens the file on the host in its default app and replies with a clickable `http://127.0.0.1:8765/...` link. You can send the same line yourself, for example `@Grok open /shared/42/index.html`. Only files inside `/shared` open, and the link works only on the host.
+
 ## 6. Grok
 
 `@Grok` is a relay. A native Grok Bot role answers, and the result comes back through a GitHub issue comment.

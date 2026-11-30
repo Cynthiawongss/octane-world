@@ -4,6 +4,7 @@ import asyncio
 import json
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import subprocess
 import time
@@ -25,6 +26,9 @@ USAGE_SECONDS = 15 * 60
 PROGRESS_SECONDS = 15
 PROGRESS_MIN_SECONDS = 20
 MIN_GH = (2, 48)  # gh api --slurp
+# "@Grok open /shared/<task>/<file>" from the owner or a worker opens the file on the host, in its default app.
+OPEN_LINE = re.compile(r"(?:open|打开|打開)\s*[:：]?\s*`?(/shared/[^\s`]+)`?", re.I)
+OPEN_TYPES = {".html", ".htm", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".pdf", ".md", ".txt", ".json", ".csv", ".mp4"}
 
 
 def check_hook(hook):
@@ -85,6 +89,57 @@ class Relay(discord.Client):
         self.worker = None
         self.usage_worker = None
         self.progress_worker = None
+        self.shared = (root / "shared").resolve()
+        self.open_port = int(cfg.get("open_port", 8765))
+        self.opened = {}
+        if cfg.get("open_files", True):
+            self.serve_shared()
+
+    def serve_shared(self):
+        """Serve /shared at http://127.0.0.1:<open_port>/ on the host only, so links in replies are clickable."""
+        import functools, http.server, threading
+
+        class Quiet(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+        try:
+            httpd = http.server.ThreadingHTTPServer(("127.0.0.1", self.open_port),
+                                                    functools.partial(Quiet, directory=str(self.shared)))
+        except OSError as exc:
+            print(f"Shared file server not started: {exc!r}", flush=True)
+            return
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    async def open_requests(self, msg, body):
+        """Open each /shared file named after "open" in body and reply with its local link. True if any matched."""
+        paths = OPEN_LINE.findall(body) if self.cfg.get("open_files", True) else []
+        if not paths:
+            return False
+        opener = shutil.which("open") or shutil.which("xdg-open")
+        done, refused = [], []
+        for path in dict.fromkeys(paths):
+            if path in self.opened.setdefault(msg.id, set()):
+                continue  # streamed replies are edited several times
+            self.opened[msg.id].add(path)
+            f = (self.shared / path.removeprefix("/shared/")).resolve()
+            if self.shared not in f.parents or f.suffix.lower() not in OPEN_TYPES or not f.is_file() or not opener:
+                refused.append(path)
+                continue
+            await asyncio.to_thread(subprocess.run, [opener, str(f)], stdin=subprocess.DEVNULL)
+            done.append(f"http://127.0.0.1:{self.open_port}/{f.relative_to(self.shared).as_posix()}")
+        if done:
+            await msg.add_reaction("📂")
+            await msg.reply("Opened on the host:\n" + "\n".join(done), mention_author=False, suppress_embeds=True)
+        if refused:
+            await msg.reply("Not opened (outside /shared, unsupported type, missing, or no opener): " + ", ".join(refused),
+                            mention_author=False)
+        return True
+
+    async def on_message_edit(self, before, after):
+        # OpenAB streams a reply by editing it; catch an open line that appears only in the final text.
+        if (after.guild and self.user in after.mentions
+                and str(after.author.id) in (self.cfg["bots"]["claude"], self.cfg["bots"]["codex"])):
+            await self.open_requests(after, re.split(rf"<@!?{self.user.id}>", after.content)[-1].strip())
 
     def usage_state(self):
         path = self.root / "usage-board.json"
@@ -200,6 +255,8 @@ class Relay(discord.Client):
         body = re.split(rf"<@!?{self.user.id}>", msg.content)[-1].strip()
         if not body and str(msg.author.id) != cfg["owner"]:
             return  # a bot's long reply can split right after the mention; its request follows in the next message
+        if await self.open_requests(msg, body):
+            return
         if body.lower() in USAGE_WORDS:
             if str(msg.author.id) != cfg["owner"]:
                 return

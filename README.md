@@ -138,6 +138,10 @@ Optionally, the relay keeps a card per bot in a private channel: colored progres
 
 OpenAB posts a worker's reply only when the turn ends, so the relay adds a live progress card to the thread once a turn runs past 20 seconds: elapsed time, the worker's latest note, its recent steps and how long similar turns took. It reads local logs, so it uses no plan quota, and it follows the workers into any channel ([SOP](docs/discord-sop.md#10-see-what-they-are-doing-progress-cards)).
 
+### Open the deliverable without looking for it
+
+The workers run in containers and cannot reach your desktop. When one wants you to look at a mockup or a delivery, it ends its reply with `@Grok open /shared/<task>/<file>`. The relay runs on the host, so it opens the file in your default browser or app and replies with a local link you can click again later. Send the same line yourself to open any file in `/shared` ([SOP](docs/discord-sop.md#5-files)).
+
 ## Where things are kept
 
 | Record | Lives in | Survives leaving Discord? |

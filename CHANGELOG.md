@@ -2,6 +2,7 @@
 
 ## 0.2.0 — unreleased
 
+- `@Grok open /shared/<task>/<file>` opens a deliverable on the host and replies with a local link; workers end gate and delivery replies with it.
 - Usage board: retries `/usage` and falls back to the last good ClaudeCode reading instead of printing raw output; the Grok card adds total and latest relay jobs.
 - README: a timed full-task run, the verified end-to-end flow, keeping the room private and sharing one plan; SOP: the @-menu row.
 - Codex now runs in OpenAB's recommended `agent-full-access` mode; `--codex-mode` selects another.

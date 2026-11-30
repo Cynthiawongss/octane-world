@@ -77,6 +77,8 @@ The owner can send `@Grok usage` in the usage channel to refresh at once, or in 
 
 The relay posts a live progress card in any thread where a worker turn runs past 20 seconds, from the worker's own session log (`progress_board.py`; preview with `python3 progress_board.py "$RUNTIME"`). Set `"progress_cards": false` in `grok-routing.json` to turn it off. Pass `--any-channel` to `prepare.py` so the workers and relay answer in any channel or server they are invited to; the owner and peer-bot checks still apply, and only the owner can invite non-public bots.
 
+A line `@Grok open /shared/<task>/<file>` (or `打开`) from the owner or a worker opens that file on the host with `open` / `xdg-open`, and the relay replies with a link from a file server it binds to `127.0.0.1:8765` over `shared/`. Only common document, image and video types inside `shared/` open. The role notes tell the workers to end a gate or delivery reply with this line. Set `"open_files": false` to turn it off, or `"open_port"` to change the port.
+
 ## Prove each boundary
 
 1. Mention ClaudeCode and Codex individually. Ask each to open a public example page and give its title, the tool it used and its model. Ask Codex to run `pwd` and write a file under `/shared/test/`, then ask ClaudeCode to read it. Verify the reply author and thread. A healthy container or an online bot only proves part of the path.
