@@ -110,11 +110,31 @@ class Relay(discord.Client):
             return
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
+    def default_page(self, issue):
+        """The task's index.html, else its newest HTML file."""
+        folder = self.shared / str(issue)
+        if (folder / "index.html").is_file():
+            return folder / "index.html"
+        pages = sorted(folder.glob("*.html"), key=lambda f: f.stat().st_mtime) if folder.is_dir() else []
+        return pages[-1] if pages else None
+
     async def open_requests(self, msg, body):
         """Open each /shared file named after "open" in body and reply with its local link. True if any matched."""
-        paths = OPEN_LINE.findall(body) if self.cfg.get("open_files", True) else []
-        if not paths:
+        if not self.cfg.get("open_files", True):
             return False
+        paths = OPEN_LINE.findall(body)
+        if not paths:
+            # "@Grok open" or "@Grok open #42": the task's main page, from the number given or the thread title.
+            m = re.fullmatch(r"(?:帮我)?(?:open|打开|打開)(?:一下|看看|给我看)?\s*(?:[#＃]\s*(\d+))?", body.strip(), re.I)
+            if not m:
+                return False
+            issue = m.group(1) or next(iter(re.findall(r"[#＃]\s*(\d+)", getattr(msg.channel, "name", "") or "")), None)
+            page = self.default_page(issue) if issue else None
+            if not page:
+                await msg.reply("Nothing to open. In a task thread send `@Grok open`, or name it: `@Grok open #42` or"
+                                " `@Grok open /shared/42/<file>`.", mention_author=False)
+                return True
+            paths = ["/shared/" + page.relative_to(self.shared).as_posix()]
         opener = shutil.which("open") or shutil.which("xdg-open")
         done, refused = [], []
         for path in dict.fromkeys(paths):

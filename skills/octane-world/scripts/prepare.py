@@ -102,7 +102,7 @@ working_dir = "/work"
                             "\nYou only see the message that mentions you. If ClaudeCode quotes the owner's approval for the issue, you may build;"
                             " a release, a payment, an outside message or final acceptance still needs the owner directly."
                             "\nDo not reply to a mention that carries only tool lines and no handoff.")
-                         + f"\nWhen the owner should look at a file, end your reply with one line per file (at most 3): <@{a.grok}> open /shared/<task-id>/<file>."
+                         + f"\nWhoever stops at a gate for the owner shows the file: the bot sending a mockup or a delivery ends that reply with one line per file (at most 3): <@{a.grok}> open /shared/<task-id>/<file>."
                          " The relay opens it on the owner's computer and replies with a local link; never ask the owner to look for it in a file manager.\n")
         (work / "AGENTS.md").write_text(instructions)
         if role == "claude":
