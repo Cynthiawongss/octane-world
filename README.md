@@ -140,7 +140,7 @@ OpenAB posts a worker's reply only when the turn ends, so the relay adds a live 
 
 ### Open the deliverable without looking for it
 
-The workers run in containers and cannot reach your desktop. When one wants you to look at a mockup or a delivery, it ends its reply with `@Grok open /shared/<task>/<file>`. The relay runs on the host, so it opens the file in your default browser or app and replies with a local link you can click again later. The bot that stops at a gate for you sends it, so you only read. To open a task's page yourself, send `@Grok open` in its thread ([SOP](docs/discord-sop.md#5-files)).
+The workers run in containers and cannot reach your desktop. When one wants you to look at a mockup or a delivery, it ends its reply with `@Grok open /shared/<task>/<file>`. The relay runs on the host, so it opens the file in your default browser or app and replies with a local link you can click again later. The bot that stops at a gate for you sends it, and if it forgets, the relay opens any `/shared` page named in a reply that mentions you, so you only read. To open a task's page yourself, send `@Grok open` in its thread ([SOP](docs/discord-sop.md#5-files)).
 
 ## Where things are kept
 

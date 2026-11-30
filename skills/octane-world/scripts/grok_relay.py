@@ -28,6 +28,8 @@ PROGRESS_MIN_SECONDS = 20
 MIN_GH = (2, 48)  # gh api --slurp
 # "@Grok open /shared/<task>/<file>" from the owner or a worker opens the file on the host, in its default app.
 OPEN_LINE = re.compile(r"(?:open|打开|打開)\s*[:：]?\s*`?(/shared/[^\s`]+)`?", re.I)
+SHARED_REF = re.compile(r"(/shared/[\w\-./]+\.[A-Za-z0-9]+)")  # also matches inside a host path ending in /shared/...
+PICTURES = (".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg")
 OPEN_TYPES = {".html", ".htm", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".pdf", ".md", ".txt", ".json", ".csv", ".mp4"}
 
 
@@ -200,6 +202,30 @@ class Relay(discord.Client):
                 return True
         return False
 
+    async def auto_open(self, cards, room, turn):
+        """When a worker's finished reply mentions the owner and names files in /shared, open them on the host.
+        Works whatever the worker's role notes say, so threads started before a notes change are covered too."""
+        done = cards.setdefault("_opened", [])
+        mid = turn["sender"]["message_id"]
+        text = turn.get("text") or ""
+        if not self.cfg.get("open_files", True) or mid in done or self.cfg["owner"] not in text:
+            return
+        done.append(mid)
+        del done[:-200]
+        opener = shutil.which("open") or shutil.which("xdg-open")
+        files = []
+        for ref in dict.fromkeys(SHARED_REF.findall(text)):
+            f = (self.shared / ref.removeprefix("/shared/")).resolve()
+            if self.shared in f.parents and f.suffix.lower() in OPEN_TYPES and f.is_file():
+                files.append(f)
+        pages = [f for f in files if f.suffix.lower() in (".html", ".htm")] or [f for f in files if f.suffix.lower() in PICTURES]
+        links = []
+        for f in pages[:3] if opener else []:
+            await asyncio.to_thread(subprocess.run, [opener, str(f)], stdin=subprocess.DEVNULL)
+            links.append(f"http://127.0.0.1:{self.open_port}/{f.relative_to(self.shared).as_posix()}")
+        if links:
+            await room.send("📂 Opened on the host:\n" + "\n".join(links), suppress_embeds=True)
+
     async def progress_once(self, cards):
         """One live card per worker per room, for turns that run longer than PROGRESS_MIN_SECONDS."""
         for service in ("claude", "codex"):
@@ -215,6 +241,8 @@ class Relay(discord.Client):
             room = self.get_channel(room_id) or await self.fetch_channel(room_id)
             idle = time.time() - turn["last"]
             finished = turn["done"] or (idle > 20 and await self.replied_after(room, service, s["message_id"]))
+            if finished and time.time() - turn["start"] < 1800:
+                await self.auto_open(cards, room, turn)
             if not card or card["turn"] != s["message_id"]:
                 age = time.time() - turn["start"]
                 if finished or age < PROGRESS_MIN_SECONDS or age > 1800:
@@ -232,7 +260,7 @@ class Relay(discord.Client):
             if finished:
                 card["finished"] = True
                 progress_board.record(self.root, service, turn["last"] - turn["start"], len(turn["steps"]))
-        for k in list(cards)[:-200]:
+        for k in [k for k in cards if k != "_opened"][:-200]:
             cards.pop(k)
         (self.root / "progress-cards.json").write_text(json.dumps(cards))
 

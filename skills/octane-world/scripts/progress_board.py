@@ -73,7 +73,7 @@ def _claude_turns(lines):
             for b in blocks:
                 s = b.get("type") == "text" and _sender(b.get("text") or "")
                 if s:
-                    turns.append({"sender": s, "start": t, "last": t, "steps": [], "done": False})
+                    turns.append({"sender": s, "start": t, "last": t, "steps": [], "done": False, "text": ""})
             continue
         if e.get("type") != "assistant" or not turns:
             continue
@@ -90,6 +90,7 @@ def _claude_turns(lines):
                 name = b.get("name", "").replace("mcp__claude_ai_", "")
                 turn["steps"].append((t, f"🔧 {name}: {_short(what, 80)}"))
             elif kind == "text" and (b.get("text") or "").strip():
+                turn["text"] += b["text"] + "\n"
                 turn["steps"].append((t, "💬 " + _short(b["text"].strip().splitlines()[0], 90)))
         if msg.get("stop_reason") == "end_turn":
             turn["done"] = True
@@ -120,7 +121,7 @@ def _codex_turns(lines):
             text = " ".join(c.get("text", "") for c in item.get("content") or [] if isinstance(c, dict))
             s = _sender(text)
             if s:
-                turns.append({"sender": s, "start": t, "last": t, "steps": [], "done": False})
+                turns.append({"sender": s, "start": t, "last": t, "steps": [], "done": False, "text": ""})
             continue
         if not turns:
             continue
@@ -132,6 +133,7 @@ def _codex_turns(lines):
         elif kind == "AgentMessage":
             text = " ".join(c.get("text", "") for c in item.get("content") or [] if isinstance(c, dict)).strip()
             if text:
+                turn["text"] += text + "\n"
                 turn["steps"].append((t, "💬 " + _short(text.splitlines()[0], 90)))
         elif kind == "CommandExecution":
             cmd = item.get("command") or []
