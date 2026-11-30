@@ -156,6 +156,7 @@ Bot 一轮干活超过 20 秒，Grok 就会在那个讨论串里发一张进度�
 | 有表情但没回复 | 主机上运行 `docker compose logs --tail 50 <claude 或 codex>`，看有没有登录过期 |
 | Codex 回答了，但执行命令全失败 | `codex.toml` 里的模式，见 [SKILL](../skills/octane-world/SKILL.md) |
 | 同一条消息回了两次 | 是否同时 @ 了两个 Bot，或者同一个 Bot 运行了两份 |
+| 讨论串里 @ 菜单找不到某个 Bot | 菜单优先列出讨论串成员，不代表它掉线。把名字打全，或输入 `<@Bot 的 ID>` |
 | Grok 已接收，但一直没有结果 | Grok App 里的运行记录、议题权限、评论第一行的标记、`delivery_authors` |
 | 讨论串被同一个 Bot 刷了很多条，每条都 @ 另一个 | `claude.toml`、`codex.toml` 里是否有 `[reactions]` 下的 `tool_display = "compact"` |
 | 进度卡一直没出现 | 转发器是否在运行；`grok-routing.json` 里 `progress_cards` 是否为 true；Grok Bot 是否有那个频道的发言权限 |

@@ -107,6 +107,7 @@ With `--any-channel`, the workers answer in any channel or server they are invit
 | Reaction, no reply | `docker compose logs --tail 50 <service>` for an expired login |
 | Codex answers but commands fail | Codex mode in `codex.toml` ([SKILL](../skills/octane-world/SKILL.md)) |
 | Two replies to one message | Two bots mentioned, or two copies of one worker running |
+| A bot is missing from the @ menu in a thread | The menu lists thread members first; it is not offline. Type its name in full, or `<@bot ID>` |
 | Grok accepted, nothing returns | Native run, issue permissions, first-line marker, `delivery_authors` |
 | One bot posts many messages, each mentioning the other | `tool_display = "compact"` under `[reactions]` in `claude.toml` and `codex.toml` |
 | No progress card appears | Relay running; `progress_cards` true in `grok-routing.json`; Grok can post in that channel |

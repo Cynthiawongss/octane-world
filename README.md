@@ -64,7 +64,24 @@ Relay      → @ClaudeCode   delivery, posted in the same thread
 ClaudeCode → @Codex        build it / ClaudeCode → you: summary and the decision you need to make
 ```
 
-The bots stop at the approval points you set in their role notes. Results are in three places: the thread, the GitHub issue for Grok's answers, and `/shared/<task>/` for files. See the [SOP](docs/discord-sop.md).
+The bots stop at the approval points you set in their role notes. Results are in three places: the thread, the GitHub issue for Grok's answers (also saved as `/shared/<task>/grok-<key>.md`), and `/shared/<task>/` for files. See the [SOP](docs/discord-sop.md).
+
+### A full run, timed
+
+A real design-research task, delivered as one offline HTML page. The owner wrote in the thread at the three gates of the example rule and nowhere else; every other message was bot to bot.
+
+| Time | Who | What happened |
+| --- | --- | --- |
+| 0:00 | You → ClaudeCode | Task with its issue number, “approved to start” (gate 1) |
+| 0:01 | ClaudeCode → Grok | Scope written to `/shared/<task>/scope.md`, research question sent |
+| 0:07 | Grok → ClaudeCode | Answer returned with a mention; ClaudeCode checked it and corrected two facts |
+| 0:08 | ClaudeCode → you | Clickable mockup plus three default choices: continue, adjust or stop (gate 2) |
+| — | You → ClaudeCode | “Continue with the defaults” |
+| 0:22 | ClaudeCode → Codex | Build brief, quoting your approval word for word |
+| 0:39 · 0:49 | ClaudeCode ⇄ Codex | Two review rounds; Codex answered every point in `response-r1.md` / `response-r2.md` |
+| 0:50 | Codex → you | Delivery note, page, screenshots and QA results in `/shared/<task>/` (gate 3) |
+
+The clock does not count the time the task waited for your gate-2 reply. While a turn ran, a progress card in the thread showed the elapsed time and the bot's latest step. An earlier task in the same room ran the same way and was closed after the owner accepted it at gate 3.
 
 ## Which model answers
 
@@ -89,6 +106,9 @@ Discord is free; no Nitro needed. One personal Discord account can own the serve
 | Grok status and webhook receipt for three native roles | Verified |
 | Grok result returned automatically via a real GitHub issue | Verified, about 3 minutes per round trip |
 | One message to ClaudeCode → it dispatches Grok → the result returns with a mention → ClaudeCode reports back, with no human relay | Verified |
+| A whole task from kickoff through Grok research, Codex build and two review rounds to the owner's acceptance, with the owner speaking only at the gates | Verified on two tasks |
+| A handoff arriving as one message with one mention (`tool_display = "compact"`) | Verified |
+| Live progress cards in the thread, and in a second channel | Verified |
 | Full-workbench backup and restore on a new host | Not yet rehearsed |
 
 ## Set up your own room
@@ -108,7 +128,7 @@ Discord is free; no Nitro needed. One personal Discord account can own the serve
 
 Once it works, the [day-to-day SOP](docs/discord-sop.md) covers threads, mentions, handoffs, Grok receipts and closing a task.
 
-To use another text channel in the same server, grant the bots access and add the channel ID to the workers' allowlists. In another server, install the applications there and configure the server and channel IDs for a separate runtime.
+To work in any channel or server, set up with `--any-channel`: the bots answer wherever you invite them, still only for you and each other, and the progress cards follow. Without it, add each new channel ID to the allowlists and restart ([SOP](docs/discord-sop.md#11-new-channels-or-servers)).
 
 ### Watch plan usage
 
@@ -130,6 +150,14 @@ OpenAB posts a worker's reply only when the turn ends, so the relay adds a live 
 | Deliverables and decisions | GitHub issues and your project repository | Yes |
 
 See [Operations](skills/octane-world/references/operations.md) for logs, upgrades, backups and moving hosts.
+
+## Keep the room private
+
+Turn off **Public Bot** and the install link for all three applications so nobody else can invite them, keep your work channels private, and stop @everyone from creating invites. The workers accept tasks and approvals only from the owner's account and from each other ([steps](skills/octane-world/SKILL.md)).
+
+### Sharing one plan with another person
+
+Each person creates their own three Discord applications and their own runtime, and signs in to the provider on their own host; never copy another host's login files. The two rooms then do not interfere, but they draw on the same plan limits, and the usage board shows the combined total. Check the provider's terms: personal plans are usually meant for one person.
 
 ## Keep credentials safe
 
