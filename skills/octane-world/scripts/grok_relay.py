@@ -27,7 +27,6 @@ PROGRESS_SECONDS = 15
 PROGRESS_MIN_SECONDS = 20
 MIN_GH = (2, 48)  # gh api --slurp
 # "@Grok open /shared/<task>/<file>" from the owner or a worker opens the file on the host, in its default app.
-OPEN_LINE = re.compile(r"(?:open|打开|打開)\s*[:：]?\s*`?(/shared/[^\s`]+)`?", re.I)
 SHARED_REF = re.compile(r"(/shared/[\w\-./]+\.[A-Za-z0-9]+)")  # also matches inside a host path ending in /shared/...
 PICTURES = (".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg")
 OPEN_TYPES = {".html", ".htm", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".pdf", ".md", ".txt", ".json", ".csv", ".mp4"}
@@ -113,24 +112,32 @@ class Relay(discord.Client):
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
     def default_page(self, issue):
-        """The task's index.html, else its newest HTML file."""
+        """The task's newest index.html in any version folder (v2/, v3/ ...), else its newest HTML file."""
         folder = self.shared / str(issue)
-        if (folder / "index.html").is_file():
-            return folder / "index.html"
-        pages = sorted(folder.glob("*.html"), key=lambda f: f.stat().st_mtime) if folder.is_dir() else []
-        return pages[-1] if pages else None
+        if not folder.is_dir():
+            return None
+        pages = [f for f in folder.rglob("*.htm*") if "verification" not in f.relative_to(folder).parts]
+        pages.sort(key=lambda f: f.stat().st_mtime)
+        index = [f for f in pages if f.name == "index.html"]
+        return (index or pages or [None])[-1]
 
     async def open_requests(self, msg, body):
         """Open each /shared file named after "open" in body and reply with its local link. True if any matched."""
         if not self.cfg.get("open_files", True):
             return False
-        paths = OPEN_LINE.findall(body)
+        req = REQUEST.fullmatch(body)
+        if req and (req.group(1).casefold() in self.aliases or req.group(1) in self.cfg.get("hooks", {})):
+            return False  # a role request, even if it names files
+        # any /shared/... path, also inside a host path such as /home/me/runtime/shared/42/v2/index.html
+        paths = SHARED_REF.findall(body)
+        if paths and not re.search(r"open|打开|打開|看|show", body, re.I):
+            return False  # a path in another request (research, status) is not an open request
         if not paths:
-            # "@Grok open" or "@Grok open #42": the task's main page, from the number given or the thread title.
-            m = re.fullmatch(r"(?:帮我)?(?:open|打开|打開)(?:一下|看看|给我看)?\s*(?:[#＃]\s*(\d+))?", body.strip(), re.I)
-            if not m:
+            # "@Grok open", "@Grok open #42", "show me the latest version": the task's newest page
+            if not re.search(r"open|打开|打開|看看|看一下|给我看|最新|latest|show", body, re.I) or len(body) > 80:
                 return False
-            issue = m.group(1) or next(iter(re.findall(r"[#＃]\s*(\d+)", getattr(msg.channel, "name", "") or "")), None)
+            m = re.search(r"[#＃]\s*(\d+)", body)
+            issue = (m and m.group(1)) or next(iter(re.findall(r"[#＃]\s*(\d+)", getattr(msg.channel, "name", "") or "")), None)
             page = self.default_page(issue) if issue else None
             if not page:
                 await msg.reply("Nothing to open. In a task thread send `@Grok open`, or name it: `@Grok open #42` or"
